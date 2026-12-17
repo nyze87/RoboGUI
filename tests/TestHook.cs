@@ -1,5 +1,5 @@
-// Nur im Test-Build (build.ps1 -Test). Startet einen Auftrag ohne Bedienung, macht Bilder und gibt den Endstand aus.
-// Aufruf: RobocopyGui.Test.exe <auftrag.rcjob> <bildpräfix> [list] [ja|nein] [stop=<s>] [pause=<s>] [light] [setup]
+// Test build only (build.ps1 -Test). Runs a job unattended, takes screenshots and prints the final state.
+// Usage: RobocopyGui.Test.exe <job.rcjob> <image prefix> [list] [yes|no] [stop=<s>] [pause=<s>] [light] [setup]
 using System;
 using System.IO;
 using System.Linq;
@@ -38,8 +38,8 @@ namespace RobocopyGui
             while (!t.IsCompleted)
             {
                 await Task.Delay(50);
-                if (ui.DialogOpen) { Out("DIALOG " + Text("DlgTitle") + " | " + Text("DlgText").Replace("\n", " ")); Shot(); ui.CloseDlg(stopped || !a.Contains("nein")); }
-                if (pause != null && !paused && sw.Elapsed.TotalSeconds > double.Parse(pause, System.Globalization.CultureInfo.InvariantCulture)) { paused = true; Click("Pause"); await Task.Delay(1500); var x = Text("Amount"); await Task.Delay(1500); Out("PAUSE steht: " + (x == Text("Amount")) + " " + x); Shot(); Click("Pause"); }
+                if (ui.DialogOpen) { Out("DIALOG " + Text("DlgTitle") + " | " + Text("DlgText").Replace("\n", " ")); Shot(); ui.CloseDlg(stopped || !a.Contains("no")); }
+                if (pause != null && !paused && sw.Elapsed.TotalSeconds > double.Parse(pause, System.Globalization.CultureInfo.InvariantCulture)) { paused = true; Click("Pause"); await Task.Delay(1500); var x = Text("Amount"); await Task.Delay(1500); Out("PAUSE holds: " + (x == Text("Amount")) + " " + x); Shot(); Click("Pause"); }
                 if (stop != null && !stopped && sw.Elapsed.TotalSeconds > double.Parse(stop, System.Globalization.CultureInfo.InvariantCulture)) { stopped = true; Click("Stop"); }
                 if (sw.Elapsed.TotalSeconds > next) { next *= 2.5; Out("LIVE " + string.Join(" | ", new[] { "State", "Percent", "Amount", "Eta", "Speed", "FileName", "FilePct" }.Select(Text))); Shot(); }
             }

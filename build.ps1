@@ -1,14 +1,14 @@
-# Baut RobocopyGui.exe mit dem Compiler aus Visual Studio. -Test baut zusaetzlich die Testfassung.
+# Builds RobocopyGui.exe with the Visual Studio compiler. -Test also builds the test version.
 param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $csc = & $vswhere -latest -products * -find '**\Roslyn\csc.exe' | Select-Object -First 1
-if (-not $csc) { throw 'Kein C#-Compiler gefunden (Visual Studio oder Build Tools noetig).' }
+if (-not $csc) { throw 'No C# compiler found (Visual Studio or Build Tools required).' }
 $fw = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 New-Item -ItemType Directory -Force "$root\dist" | Out-Null
 
-# Symbol: zwei Ordnerflaechen mit Pfeil, einmalig erzeugt
+# Icon: two folder shapes with an arrow, generated once
 $ico = "$root\src\app.ico"
 if (-not (Test-Path $ico)) {
   Add-Type -AssemblyName System.Drawing
@@ -30,11 +30,11 @@ $common += 'WindowsBase.dll', 'PresentationCore.dll', 'PresentationFramework.dll
 $src = "$root\src\Engine.cs", "$root\src\App.cs"
 
 & $csc @common /target:winexe "/out:$root\dist\RobocopyGui.exe" @src
-if ($LASTEXITCODE) { throw 'Bauen fehlgeschlagen.' }
+if ($LASTEXITCODE) { throw 'Build failed.' }
 Copy-Item "$root\src\app.config" "$root\dist\RobocopyGui.exe.config"
 if ($Test) {
   New-Item -ItemType Directory -Force "$root\tests\bin" | Out-Null
   & $csc @common /target:exe /define:TEST "/out:$root\tests\bin\RobocopyGui.Test.exe" @src "$root\tests\TestHook.cs"
-  if ($LASTEXITCODE) { throw 'Bauen der Testfassung fehlgeschlagen.' }
+  if ($LASTEXITCODE) { throw 'Building the test version failed.' }
 }
 Get-Item "$root\dist\RobocopyGui.exe" | Select-Object FullName, Length

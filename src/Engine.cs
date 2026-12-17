@@ -14,7 +14,7 @@ namespace RobocopyGui
 {
     public enum CopyMode { Copy, Mirror, Move }
 
-    /// <summary>Alle Einstellungen eines Auftrags. Wird als XML gespeichert.</summary>
+    /// <summary>All settings of a job. Stored as XML.</summary>
     public class Job
     {
         public string Source = "";
@@ -59,7 +59,7 @@ namespace RobocopyGui
     {
         public static readonly string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "robocopy.exe");
 
-        // Schalter, die die Oberfläche selbst setzt oder mit denen sie nicht arbeiten kann.
+        // Switches the GUI sets itself or cannot work with.
         static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "/L","/LOG","/UNILOG","/TEE","/UNICODE","/NP","/ETA","/NS","/NC","/NFL","/NDL","/NJH","/NJS","/BYTES","/FP","/V","/X","/TS",
             "/MON","/MOT","/JOB","/SAVE","/QUIT","/NOSD","/NODD" };
@@ -72,7 +72,7 @@ namespace RobocopyGui
             return t.Length == 2 && t[1] == ':' ? t + "\\" : t;
         }
 
-        /// <summary>Anführungszeichen setzen. "D:\" darf nie in Anführungszeichen stehen, sonst maskiert der Backslash das Ende.</summary>
+        /// <summary>Adds quotes. "D:\" must never be quoted, otherwise the backslash escapes the closing quote.</summary>
         public static string Quote(string p)
         {
             p = CleanPath(p);
@@ -138,13 +138,13 @@ namespace RobocopyGui
             return a;
         }
 
-        /// <summary>So wird Robocopy von der Oberfläche gestartet.</summary>
+        /// <summary>The arguments the GUI uses to start Robocopy.</summary>
         public static string RunArgs(Job j, bool listOnly)
         {
             return (listOnly ? "/L " : "") + "/V /FP /BYTES /UNICODE " + string.Join(" ", Core(j));
         }
 
-        /// <summary>Gleichwertiger Befehl zum Kopieren in ein Skript.</summary>
+        /// <summary>Equivalent command to paste into a script.</summary>
         public static string Display(Job j)
         {
             var a = Core(j);
@@ -159,7 +159,7 @@ namespace RobocopyGui
             return (child.TrimEnd('\\') + "\\").StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>Liefert eine Fehlermeldung oder null. Greift auf Laufwerke zu, also nicht im Fenster-Thread aufrufen.</summary>
+        /// <summary>Returns an error message or null. Accesses drives, so do not call it on the UI thread.</summary>
         public static string Validate(Job j)
         {
             string s = CleanPath(j.Source), t = CleanPath(j.Target);
@@ -194,9 +194,9 @@ namespace RobocopyGui
         public long Size { get; set; }
         public string SizeText { get { return Size < 0 ? "" : Fmt.Bytes(Size); } }
         public string Path { get; set; }
-        /// <summary>Pfad ab Quelle oder Ziel, damit in der Liste der Dateiname sichtbar bleibt.</summary>
+        /// <summary>Path relative to source or target, so the file name stays visible in the list.</summary>
         public string Rel { get; set; }
-        // nur bei Fehlern
+        // errors only
         public int Code;
         public int Attempts;
         public bool Resolved;
@@ -209,7 +209,7 @@ namespace RobocopyGui
         public Totals Clone() { return (Totals)MemberwiseClone(); }
     }
 
-    /// <summary>Beschriftungen direkt aus robocopy.exe, damit die Auswertung in jeder Windows-Sprache klappt.</summary>
+    /// <summary>Labels read directly from robocopy.exe, so parsing works in any Windows language.</summary>
     static class Labels
     {
         [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string f, IntPtr h, uint flags);
@@ -221,7 +221,7 @@ namespace RobocopyGui
         static Labels()
         {
             var h = LoadLibraryEx(Cmd.Exe, IntPtr.Zero, 0x22);
-            // Reihenfolge zählt: bei gleichem Text gewinnt der erste Eintrag.
+            // Order matters: if two texts are equal, the first entry wins.
             foreach (var basis in new[] { 4100, 4200, 4300, 4400, 4500, 4600 })
                 for (int i = 2; i < 20; i++)
                 {
@@ -238,7 +238,7 @@ namespace RobocopyGui
         public static int Find(string label) { int v; return map.TryGetValue(label, out v) ? v : 0; }
     }
 
-    /// <summary>Zerlegt den Ausgabestrom von Robocopy. Nicht threadsicher, der Aufrufer sperrt.</summary>
+    /// <summary>Parses the Robocopy output stream. Not thread-safe, the caller must lock.</summary>
     public class Parser
     {
         static readonly Regex RxError = new Regex(@"^\s*\d{4}/\d\d/\d\d \d\d:\d\d:\d\d \S+ (\d+) \(0x[0-9A-Fa-f]{8}\) (.*)$", RegexOptions.Compiled);
@@ -261,7 +261,7 @@ namespace RobocopyGui
         public Action<string> OnLine = s => { };
         public readonly List<string> Messages = new List<string>();
 
-        // aktuelle Datei
+        // current file
         public string CurPath; public long CurSize; public double CurPct; public string CurDir = "";
         public bool WaitingForRetry;
         int curId; bool curCopy, sawPct;
@@ -284,7 +284,7 @@ namespace RobocopyGui
             {
                 if (b[i] == 13 || b[i] == 10) Flush(); else seg.WriteByte(b[i]);
             }
-            // Der Prozentwert wird erst mit dem nächsten \r abgeschlossen; vorab anzeigen.
+            // A percentage is only terminated by the next \r; show it early.
             if (seg.Length > 1 && seg.Length < 10) TryPercent(Encoding.ASCII.GetString(seg.GetBuffer(), 0, (int)seg.Length));
         }
 
@@ -297,7 +297,7 @@ namespace RobocopyGui
             try { s = Utf8.GetString(seg.GetBuffer(), 0, (int)seg.Length); }
             catch (DecoderFallbackException) { s = Oem.GetString(seg.GetBuffer(), 0, (int)seg.Length); }
             seg.SetLength(0);
-            s = s.Replace("\0", ""); // die Zeile "Optionen" enthält mit /UNICODE Nullzeichen
+            s = s.Replace("\0", ""); // with /UNICODE, the "Options" line contains null characters
             if (s.Length < 12 && TryPercent(s)) return;
             if (s.Trim().Length == 0) return;
             OnLine(s);
@@ -355,7 +355,7 @@ namespace RobocopyGui
 
         void File(string label, string size, string path)
         {
-            if (Labels.Retry.Length > 0 && path.EndsWith(" " + Labels.Retry)) path = path.Substring(0, path.Length - Labels.Retry.Length - 1); // so meldet /MT den neuen Versuch
+            if (Labels.Retry.Length > 0 && path.EndsWith(" " + Labels.Retry)) path = path.Substring(0, path.Length - Labels.Retry.Length - 1); // this is how /MT reports a retry
             FinishCurrent();
             int id = Labels.Find(label);
             long bytes; long.TryParse(size.Split(' ')[0], out bytes);
@@ -387,7 +387,7 @@ namespace RobocopyGui
         {
             if (CurPath == null) return;
             var copied = curCopy;
-            // "Geändert" steht für zwei Fälle, von denen einer nicht kopiert wird. Ohne Prozentanzeige wurde nichts übertragen.
+            // "Changed" covers two cases, one of which is not copied. Without a percentage, nothing was transferred.
             if (copied && !list && !mt && CurSize > 0 && !sawPct) copied = false;
             if (copied) { T.Copied++; T.CopiedBytes += CurSize; } else { T.Skipped++; T.SkippedBytes += CurSize; }
             OnEntry(New(copied ? Kind.Copied : Kind.Skipped, copied ? (list ? "Würde kopiert" : "Kopiert") : "Übersprungen", Reason(curId), CurSize, CurPath));
@@ -422,7 +422,7 @@ namespace RobocopyGui
 
         void Error(int code, string text)
         {
-            // Text ist "<Vorgang> <Pfad>"; der Vorgang ist übersetzt, der Pfad beginnt mit X:\ oder \\
+            // Text is "<operation> <path>"; the operation is localized, the path starts with X:\ or \\
             var m = Regex.Match(text, @"(?:\\\\|[A-Za-z]:\\).*$");
             var path = m.Success ? m.Value.Trim() : text;
             if (CurPath != null && (!mt || CurPath.Equals(path, StringComparison.OrdinalIgnoreCase))) { CurPath = null; CurPct = 0; }
@@ -450,10 +450,10 @@ namespace RobocopyGui
         }
     }
 
-    /// <summary>Startet Robocopy und hält den Stand fest.</summary>
+    /// <summary>Starts Robocopy and tracks its state.</summary>
     public class Run
     {
-        const int Cap = 5000; // je Art; ältere Zeilen fallen aus der Anzeige, gezählt wird alles
+        const int Cap = 5000; // per kind; older rows drop out of the view, but everything is counted
         public readonly object Lock = new object();
         public readonly Job Job;
         public readonly bool ListOnly;
@@ -481,7 +481,7 @@ namespace RobocopyGui
             };
         }
 
-        /// <summary>Läuft bis zum Ende durch; im Hintergrund aufrufen.</summary>
+        /// <summary>Runs to completion; call it on a background thread.</summary>
         public void Execute(bool writeLog)
         {
             try
@@ -529,8 +529,8 @@ namespace RobocopyGui
             var r = P.Summary; var t = P.T;
             if (r.Count >= 2 && !Stopped)
             {
-                // Spalten: Insgesamt, Kopiert, Übersprungen, Keine Übereinstimmung, Fehler, Extras
-                if (!Cmd.IsMultiThreaded(Job)) t.NewDirs = r[0][1]; // mit /MT zählt Robocopy hier alle Ordner mit
+                // Columns: total, copied, skipped, mismatch, failed, extras
+                if (!Cmd.IsMultiThreaded(Job)) t.NewDirs = r[0][1]; // with /MT, Robocopy counts every folder here
                 t.Dirs = r[0][0]; t.ExtraDirs = r[0][5];
                 t.Copied = r[1][1]; t.Skipped = r[1][2]; t.Mismatch = r[1][3]; t.Failed = r[1][4] + r[0][4]; t.Extra = r[1][5];
                 if (r.Count >= 3) { t.CopiedBytes = r[2][1]; t.SkippedBytes = r[2][2]; t.ExtraBytes = r[2][5]; }
@@ -564,7 +564,7 @@ namespace RobocopyGui
             catch { }
         }
 
-        /// <summary>Erklärung des Rückgabewerts. stufe: 0 gut, 1 Hinweis, 2 Fehler</summary>
+        /// <summary>Explains the exit code. Level: 0 good, 1 notice, 2 error</summary>
         public string Explain(out int level)
         {
             var t = P.T;
@@ -589,8 +589,8 @@ namespace RobocopyGui
     }
 
     /// <summary>
-    /// Robocopy gibt Pfade in der Codepage seiner Konsole aus; mit 850 wird zum Beispiel aus € ein Fragezeichen.
-    /// Darum bekommt es eine unsichtbare Konsole mit UTF-8, die es von uns erbt.
+    /// Robocopy writes paths in the code page of its console; with 850, for example, € becomes a question mark.
+    /// So it inherits a hidden UTF-8 console from us.
     /// </summary>
     static class HiddenConsole
     {
@@ -632,7 +632,7 @@ namespace RobocopyGui
         [StructLayout(LayoutKind.Sequential)] struct BASIC { public long A, B; public uint Flags; public UIntPtr Min, Max; public uint Act; public UIntPtr Aff; public uint Pri, Sch; }
         [StructLayout(LayoutKind.Sequential)] struct EXT { public BASIC Basic; public IO_COUNTERS Io; public UIntPtr M1, M2, M3, M4; }
 
-        /// <summary>Wird die Oberfläche beendet, endet auch Robocopy. Es soll nichts unbemerkt weiterlaufen.</summary>
+        /// <summary>When the GUI exits, Robocopy exits too. Nothing should keep running unnoticed.</summary>
         public static IntPtr KillWithParent(IntPtr process)
         {
             var j = CreateJobObject(IntPtr.Zero, null);

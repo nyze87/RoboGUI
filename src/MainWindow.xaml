@@ -7,7 +7,7 @@
   <Window.Resources>
     <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Rectangle Margin="-3" RadiusX="10" RadiusY="10" Stroke="{DynamicResource Accent}" StrokeThickness="2"/></ControlTemplate></Setter.Value></Setter></Style>
 
-    <!-- Tag eines Knopfs = Symbol vor dem Text -->
+    <!-- Tag of a button = icon in front of the text -->
     <Style x:Key="Btn" TargetType="Button">
       <Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
@@ -45,7 +45,7 @@
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
 
-    <!-- Schalter: Text links, Schieber rechts -->
+    <!-- Toggle: text on the left, switch on the right -->
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Margin" Value="0,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
@@ -131,7 +131,7 @@
   <Grid x:Name="Root">
     <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition/></Grid.RowDefinitions>
 
-    <!-- Titelleiste -->
+    <!-- Title bar -->
     <Grid>
       <StackPanel Orientation="Horizontal" Margin="20,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"><Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource AccentFill}"><TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="Robocopy" FontSize="14" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
       <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource Raised}" CornerRadius="10" Padding="3"><StackPanel Orientation="Horizontal">
@@ -146,7 +146,7 @@
     <Grid Grid.Row="1" Margin="20,8,20,18">
       <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
-      <!-- Einrichten -->
+      <!-- Setup -->
       <ScrollViewer x:Name="SetupPage" VerticalScrollBarVisibility="Auto" Margin="0,0,-14,0" Padding="0,0,14,0">
         <StackPanel>
           <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="44"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -255,7 +255,7 @@
           </Grid></DockPanel></Border>
       </Grid>
 
-      <!-- Fußzeile -->
+      <!-- Footer -->
       <StackPanel Grid.Row="1" Margin="0,12,0,0">
         <DockPanel x:Name="CmdRow" Margin="0,0,0,12"><Button x:Name="CopyCmd" DockPanel.Dock="Right" Tag="&#xE8C8;" Content="Befehl kopieren" Margin="8,0,0,0"/><TextBox x:Name="CmdText" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" FontSize="12" Tag="" ToolTip="Dieser Befehl macht dasselbe, zum Beispiel für ein Skript"/></DockPanel>
         <DockPanel>
@@ -268,7 +268,7 @@
       </StackPanel>
     </Grid>
 
-    <!-- Rückfragen -->
+    <!-- Confirmation dialog -->
     <Border x:Name="Overlay" Grid.Row="1" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle" Background="#8C000000" Visibility="Collapsed">
       <Border Style="{StaticResource Box}" CornerRadius="16" MaxWidth="560" MinWidth="380" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,24"><Border.Effect><DropShadowEffect BlurRadius="36" ShadowDepth="8" Opacity="0.4"/></Border.Effect>
         <StackPanel><TextBlock x:Name="DlgTitle" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="DlgText" TextWrapping="Wrap" Margin="0,12,0,24" LineHeight="20"/>

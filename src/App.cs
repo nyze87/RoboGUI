@@ -57,8 +57,8 @@ namespace RobocopyGui
 
         enum Phase { Idle, Scan, Copy, List, Done }
         Phase phase = Phase.Idle;
-        Run run;                 // was gerade läuft oder zuletzt lief
-        Totals plan;             // Ergebnis des Zählens
+        Run run;                 // the current or most recent run
+        Totals plan;             // result of the pre-count
         bool skipScan, userStop, loading;
         DateTime started, ended;
         readonly Stopwatch clock = new Stopwatch();
@@ -93,7 +93,7 @@ namespace RobocopyGui
             Btn("WinMin").Click += (s, e) => W.WindowState = WindowState.Minimized;
             Btn("WinMax").Click += (s, e) => W.WindowState = W.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
             Btn("WinClose").Click += (s, e) => W.Close();
-            // Ohne Standardrahmen ragt ein maximiertes Fenster ein paar Pixel über den Bildschirm hinaus.
+            // Without the standard frame, a maximized window extends a few pixels beyond the screen.
             W.StateChanged += (s, e) => { bool m = W.WindowState == WindowState.Maximized; F<Grid>("Root").Margin = new Thickness(m ? 7 : 0); Btn("WinMax").Content = m ? "\uE923" : "\uE922"; };
             W.TaskbarItemInfo = new TaskbarItemInfo();
             W.Height = Math.Min(W.Height, SystemParameters.WorkArea.Height); W.Width = Math.Min(W.Width, SystemParameters.WorkArea.Width);
@@ -180,7 +180,7 @@ namespace RobocopyGui
 #endif
         }
 
-        // ---------- Formular ----------
+        // ---------- Form ----------
         static int Int(string s, int def, int max) { int v; return int.TryParse(s.Trim(), out v) && v >= 0 ? Math.Min(v, max) : def; }
 
         public Job FromForm()
@@ -278,10 +278,10 @@ namespace RobocopyGui
                 Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "\"" + f + "\"") { UseShellExecute = true, Verb = "runas" });
                 W.Close();
             }
-            catch (System.ComponentModel.Win32Exception) { } // Abfrage abgelehnt
+            catch (System.ComponentModel.Win32Exception) { } // UAC prompt declined
         }
 
-        // ---------- Dialog im Fenster ----------
+        // ---------- In-window dialog ----------
         TaskCompletionSource<bool> dlg;
         public bool DialogOpen { get { return dlg != null; } }
         Task<bool> Ask(string title, string text, string ok, string cancel)
@@ -295,7 +295,7 @@ namespace RobocopyGui
         }
         public void CloseDlg(bool r) { if (dlg == null) return; var d = dlg; dlg = null; Show(F<Border>("Overlay"), false); d.TrySetResult(r); }
 
-        // ---------- Ablauf ----------
+        // ---------- Run flow ----------
         bool busy;
         public async Task Begin(bool listOnly)
         {
@@ -311,7 +311,7 @@ namespace RobocopyGui
                 plan = null; userStop = skipScan = false; samples.Clear(); chart.Clear(); etaSmooth = lastChart = 0; shownVersion = -1; Btn("Pause").Content = "Anhalten"; Btn("Pause").Tag = "\uE769"; ring.Value = 0;
                 started = DateTime.Now; clock.Restart();
                 F<RadioButton>("TabStatus").IsChecked = true; F<RadioButton>("FCopied").IsChecked = true;
-                Native.SetThreadExecutionState(0x80000001); // PC nicht in den Ruhezustand schicken
+                Native.SetThreadExecutionState(0x80000001); // keep the PC awake
                 timer.Start();
 
                 bool delT = Cmd.DeletesInTarget(job), delS = Cmd.DeletesInSource(job);
@@ -442,7 +442,7 @@ namespace RobocopyGui
             long done = t.CopiedBytes + (cur != null ? (long)(size * pct / 100) : 0);
             if (mt)
             {
-                // Bei mehreren Dateien gleichzeitig meldet Robocopy keinen Zwischenstand, darum zählt, was der Prozess geschrieben hat.
+                // When copying several files at once, Robocopy reports no per-file progress, so we use the bytes written by the process.
                 long io = run.BytesWritten(); if (plan != null) io = Math.Min(io, plan.CopiedBytes);
                 done = Math.Max(done, io);
             }
@@ -490,7 +490,7 @@ namespace RobocopyGui
             F<RadioButton>("FError").Content = e > 0 ? "Fehler (" + Fmt.Num(e) + ")" : "Fehler";
         }
 
-        // ---------- Liste ----------
+        // ---------- List ----------
         void Filter(string n, Kind k) { F<RadioButton>(n).Checked += (s, e) => { raw = false; filter = k; RefreshList(true); }; }
 
         static ScrollViewer Scroller(DependencyObject d)
@@ -508,12 +508,12 @@ namespace RobocopyGui
             if (raw)
             {
                 string s; lock (run.Lock) { if (!force && run.Version == shownVersion) return; shownVersion = run.Version; s = string.Join("\r\n", run.Raw.Skip(Math.Max(0, run.Raw.Count - 1500))); }
-                // nur nachführen, wenn der Blick schon am Ende ist
+                // only follow the output if already scrolled to the end
                 var v = Scroller(box); bool end = force || v == null || v.VerticalOffset >= v.ScrollableHeight - 5;
                 if (end) { box.Text = s; box.ScrollToEnd(); }
                 Show(Txt("Empty"), false); Txt("ListHint").Text = ""; return;
             }
-            // Neueste Zeilen stehen oben. Wer nach unten gescrollt hat, liest in Ruhe weiter.
+            // Newest rows are on top. If the user has scrolled down, leave their position alone.
             var sv = Scroller(list);
             if (!force && sv != null && sv.VerticalOffset > 0) { Txt("ListHint").Text = "Liste steht still, nach oben scrollen für Neues"; return; }
             Entry[] a;
@@ -541,7 +541,7 @@ namespace RobocopyGui
             return s.ToString();
         }
 
-        // ---------- Aussehen ----------
+        // ---------- Appearance ----------
         bool dark;
         void ApplyTheme()
         {
@@ -562,7 +562,7 @@ namespace RobocopyGui
         void Flash() { var f = new FLASHWINFO { Hwnd = new WindowInteropHelper(W).Handle, Flags = 2, Count = 4 }; f.Size = (uint)Marshal.SizeOf(f); FlashWindowEx(ref f); }
     }
 
-    /// <summary>Fortschrittsring. Werte gleiten; ohne bekannten Stand läuft ein Bogen im Kreis.</summary>
+    /// <summary>Progress ring. Values are animated; while progress is unknown, an arc spins.</summary>
     class Ring : FrameworkElement
     {
         static DependencyProperty Reg(string n, Type t, object def) { return DependencyProperty.Register(n, t, typeof(Ring), new FrameworkPropertyMetadata(def, FrameworkPropertyMetadataOptions.AffectsRender)); }
@@ -593,7 +593,7 @@ namespace RobocopyGui
         }
     }
 
-    /// <summary>Geschwindigkeit über die Zeit, eine Linie, Werte beim Überfahren.</summary>
+    /// <summary>Speed over time as a single line, with values on hover.</summary>
     class SpeedChart : FrameworkElement
     {
         public Ui Ui;
@@ -633,7 +633,7 @@ namespace RobocopyGui
         }
     }
 
-    /// <summary>Der normale Windows-Ordnerdialog (den bietet .NET Framework nicht von sich aus).</summary>
+    /// <summary>The standard Windows folder picker (.NET Framework does not expose it).</summary>
     static class FolderPicker
     {
         [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class Dialog { }
