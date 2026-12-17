@@ -36,9 +36,9 @@ namespace RoboGui
 #if TEST
                 Console.Error.WriteLine(e.Exception); Environment.Exit(99);
 #endif
-                MessageBox.Show(e.Exception.Message, "Unerwarteter Fehler", MessageBoxButton.OK, MessageBoxImage.Error); e.Handled = true;
+                MessageBox.Show(e.Exception.Message, L.T("Unexpected error"), MessageBoxButton.OK, MessageBoxImage.Error); e.Handled = true;
             };
-            var ui = new Ui(args.Length > 0 && File.Exists(args[0]) ? args[0] : null);
+            var ui = new Ui(args.FirstOrDefault(a => !a.StartsWith("--") && File.Exists(a)));
 #if TEST
             TestHook.Attach(ui, args);
 #endif
@@ -77,7 +77,7 @@ namespace RoboGui
         Brush B(string n) { return (Brush)W.Resources[n]; }
 
         class Opt { public string Text; public object Value; public override string ToString() { return Text; } }
-        void Fill(string n, params object[] kv) { var c = F<ComboBox>(n); for (int i = 0; i < kv.Length; i += 2) c.Items.Add(new Opt { Text = (string)kv[i], Value = kv[i + 1] }); }
+        void Fill(string n, params object[] kv) { var c = F<ComboBox>(n); for (int i = 0; i < kv.Length; i += 2) c.Items.Add(new Opt { Text = L.T((string)kv[i]), Value = kv[i + 1] }); }
         object Sel(string n) { var o = F<ComboBox>(n).SelectedItem as Opt; return o == null ? null : o.Value; }
         void Pick(string n, object v)
         {
@@ -88,7 +88,7 @@ namespace RoboGui
 
         public Ui(string jobFile)
         {
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml")) W = (Window)XamlReader.Load(s);
+            using (var s = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml"), Encoding.UTF8)) W = (Window)XamlReader.Parse(L.Xaml(s.ReadToEnd()));
             ApplyTheme();
             F<Border>("ChartHost").Child = chart; chart.Ui = this;
             F<Border>("RingHost").Child = ring; ring.SetResourceReference(Ring.TrackProperty, "TrackBg"); ring.Foreground = B("Accent");
@@ -100,10 +100,10 @@ namespace RoboGui
             W.TaskbarItemInfo = new TaskbarItemInfo();
             W.Height = Math.Min(W.Height, SystemParameters.WorkArea.Height); W.Width = Math.Min(W.Width, SystemParameters.WorkArea.Width);
 
-            Fill("Threads", "1 Datei nach der anderen", 1, "4 Dateien", 4, "8 Dateien (Standard)", 8, "16 Dateien", 16, "32, für viele kleine Dateien", 32, "64 Dateien", 64, "128 Dateien", 128);
-            Fill("CopyFlags", "Nicht übernehmen", "DAT", "NTFS-Rechte (/SEC)", "DATS", "Alles, auch Besitzer (/COPYALL)", "DATSOU");
-            Fill("Access", "Normal", "", "Neustartmodus (/Z)", "Z", "Sicherungsmodus (/B)", "B", "Neustart + Sicherung (/ZB)", "ZB");
-            Fill("Preset", "Vorlage wählen…", 0, "Standard", 1, "Backup ohne Löschen", 2, "Umzug auf neues NAS", 3, "Viele kleine Dateien", 4, "Große Dateien (VMs, Backups)", 5);
+            Fill("Threads", "1 file at a time", 1, "4 files", 4, "8 files (default)", 8, "16 files", 16, "32, for many small files", 32, "64 files", 64, "128 files", 128);
+            Fill("CopyFlags", "Do not copy", "DAT", "NTFS permissions (/SEC)", "DATS", "Everything incl. owner (/COPYALL)", "DATSOU");
+            Fill("Access", "Normal", "", "Restartable (/Z)", "Z", "Backup mode (/B)", "B", "Restartable + backup (/ZB)", "ZB");
+            Fill("Preset", "Choose a preset…", 0, "Default", 1, "Backup without deleting", 2, "Move to a new NAS", 3, "Many small files", 4, "Large files (VMs, backups)", 5);
             F<ComboBox>("Preset").SelectedIndex = 0;
 
             foreach (var n in new[] { "Source", "Target", "Files", "ExcludeFiles", "ExcludeDirs", "MaxAgeDays", "Retries", "Wait", "Extra", "LogFile" }) Box(n).TextChanged += (s, e) => Changed();
@@ -117,11 +117,11 @@ namespace RoboGui
             Filter("FCopied", Kind.Copied); Filter("FSkipped", Kind.Skipped); Filter("FExtra", Kind.Extra); Filter("FFolder", Kind.Folder); Filter("FError", Kind.Error);
             F<RadioButton>("FRaw").Checked += (s, e) => { raw = true; RefreshList(true); };
 
-            Btn("BrowseSource").Click += (s, e) => Browse("Source", "Quellordner auswählen");
-            Btn("BrowseTarget").Click += (s, e) => Browse("Target", "Zielordner auswählen");
+            Btn("BrowseSource").Click += (s, e) => Browse("Source", L.T("Select source folder"));
+            Btn("BrowseTarget").Click += (s, e) => Browse("Target", L.T("Select target folder"));
             Btn("BrowseLog").Click += (s, e) =>
             {
-                var d = new SaveFileDialog { Filter = "Protokoll|*.log;*.txt|Alle Dateien|*.*", FileName = "robocopy.log", OverwritePrompt = false };
+                var d = new SaveFileDialog { Filter = L.T("Log file|*.log;*.txt|All files|*.*"), FileName = "robocopy.log", OverwritePrompt = false };
                 if (d.ShowDialog(W) == true) { Box("LogFile").Text = d.FileName; Chk("LogEnabled").IsChecked = true; }
             };
             Drop("Source"); Drop("Target");
@@ -131,29 +131,29 @@ namespace RoboGui
             Btn("DryRun").Click += async (s, e) => await Begin(true);
             Btn("Stop").Click += async (s, e) =>
             {
-                if (phase == Phase.Copy && !await Ask("Wirklich abbrechen?", "Robocopy läuft weiter, solange du überlegst. Schon kopierte Dateien bleiben im Ziel, ein neuer Lauf macht dort weiter.", "Abbrechen", "Weiterlaufen lassen")) return;
+                if (phase == Phase.Copy && !await Ask(L.T("Really stop?"), L.T("Robocopy keeps running while you decide. Files already copied stay in the target, and a new run continues from there."), L.T("Stop"), L.T("Keep running"))) return;
                 userStop = true; if (run != null) run.Stop();
             };
             Btn("Skip").Click += (s, e) => { skipScan = true; if (phase == Phase.Scan) run.Stop(); };
-            Btn("Pause").Click += (s, e) => { if (run == null) return; run.TogglePause(); samples.Clear(); etaSmooth = 0; Btn("Pause").Content = run.Paused ? "Fortsetzen" : "Anhalten"; Btn("Pause").Tag = run.Paused ? "\uE768" : "\uE769"; Tick(); };
+            Btn("Pause").Click += (s, e) => { if (run == null) return; run.TogglePause(); samples.Clear(); etaSmooth = 0; Btn("Pause").Content = L.T(run.Paused ? "Resume" : "Pause"); Btn("Pause").Tag = run.Paused ? "\uE768" : "\uE769"; Tick(); };
             Btn("OpenTarget").Click += (s, e) => Explorer(Cmd.CleanPath(run.Job.Target), false);
-            Btn("OpenLog").Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Cmd.CleanPath(run.Job.LogFile)) { UseShellExecute = true }); } catch (Exception ex) { var _ = Ask("Protokoll lässt sich nicht öffnen", ex.Message, "OK", null); } };
+            Btn("OpenLog").Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Cmd.CleanPath(run.Job.LogFile)) { UseShellExecute = true }); } catch (Exception ex) { var _ = Ask(L.T("Cannot open the log"), ex.Message, "OK", null); } };
             Btn("Open").Click += async (s, e) =>
             {
-                var d = new OpenFileDialog { Filter = "Robocopy-Auftrag|*.rcjob|Alle Dateien|*.*" };
+                var d = new OpenFileDialog { Filter = L.T("Robocopy job|*.rcjob|All files|*.*") };
                 if (d.ShowDialog(W) != true) return;
                 string err = null; try { ToForm(Job.Load(d.FileName)); } catch (Exception ex) { err = ex.Message; }
-                if (err != null) await Ask("Auftrag lässt sich nicht öffnen", err, "OK", null);
+                if (err != null) await Ask(L.T("Cannot open the job"), err, "OK", null);
             };
             Btn("Save").Click += async (s, e) =>
             {
-                var d = new SaveFileDialog { Filter = "Robocopy-Auftrag|*.rcjob", FileName = "Auftrag.rcjob" };
+                var d = new SaveFileDialog { Filter = L.T("Robocopy job|*.rcjob"), FileName = L.T("Job") + ".rcjob" };
                 if (d.ShowDialog(W) != true) return;
                 string err = null; try { FromForm().Save(d.FileName); } catch (Exception ex) { err = ex.Message; }
-                if (err != null) await Ask("Speichern hat nicht geklappt", err, "OK", null);
+                if (err != null) await Ask(L.T("Saving failed"), err, "OK", null);
             };
             Btn("AdminBtn").Click += (s, e) => RestartAsAdmin();
-            Txt("AdminText").Text = admin ? "Läuft als Administrator" : ""; Show(Btn("AdminBtn"), !admin);
+            Txt("AdminText").Text = admin ? L.T("Running as administrator") : ""; Show(Btn("AdminBtn"), !admin);
             Btn("DlgOk").Click += (s, e) => CloseDlg(true); Btn("DlgCancel").Click += (s, e) => CloseDlg(false);
             F<ListView>("List").MouseDoubleClick += (s, e) => { var x = F<ListView>("List").SelectedItem as Entry; if (x != null) Explorer(x.Path, true); };
             F<ListView>("List").SizeChanged += (s, e) => Columns();
@@ -163,7 +163,7 @@ namespace RoboGui
             {
                 if (Running)
                 {
-                    if (MessageBox.Show(W, "Es wird noch kopiert. Beim Schließen wird Robocopy abgebrochen.\n\nTrotzdem schließen?", "RoboGUI", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { e.Cancel = true; return; }
+                    if (MessageBox.Show(W, L.T("Files are still being copied. Closing will stop Robocopy.\n\nClose anyway?"), "RoboGUI", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { e.Cancel = true; return; }
                     userStop = true; run.Stop();
                 }
                 SaveLast();
@@ -221,9 +221,9 @@ namespace RoboGui
             Chk("Subdirs").IsEnabled = !mirror; Chk("EmptyDirs").IsEnabled = j.Mode == CopyMode.Copy && j.Subdirs;
             Chk("Prescan").IsEnabled = !Cmd.DeletesInTarget(j) && !Cmd.DeletesInSource(j);
             Box("LogFile").IsEnabled = Chk("LogAppend").IsEnabled = j.LogEnabled;
-            Box("CmdText").Text = Cmd.CleanPath(j.Source).Length == 0 || Cmd.CleanPath(j.Target).Length == 0 ? "Der fertige Befehl erscheint hier, sobald Quelle und Ziel feststehen." : Cmd.Display(j);
+            Box("CmdText").Text = Cmd.CleanPath(j.Source).Length == 0 || Cmd.CleanPath(j.Target).Length == 0 ? L.T("The finished command appears here once source and target are set.") : Cmd.Display(j);
             Btn("CopyCmd").IsEnabled = Cmd.CleanPath(j.Source).Length > 0 && Cmd.CleanPath(j.Target).Length > 0;
-            if (!admin) Txt("AdminText").Text = Cmd.NeedsAdmin(j) ? "Braucht Administratorrechte" : "";
+            if (!admin) Txt("AdminText").Text = Cmd.NeedsAdmin(j) ? L.T("Needs administrator rights") : "";
         }
 
         void ApplyPreset(int v)
@@ -257,7 +257,7 @@ namespace RoboGui
         async void Clip(string text, Button b)
         {
             var old = b.Content;
-            try { Clipboard.SetDataObject(text, true); b.Content = "Kopiert"; } catch { b.Content = "Nicht möglich"; }
+            try { Clipboard.SetDataObject(text, true); b.Content = L.T("Copied"); } catch { b.Content = L.T("Not possible"); }
             b.IsEnabled = false; await Task.Delay(1200); b.Content = old; b.IsEnabled = true;
         }
 
@@ -273,11 +273,11 @@ namespace RoboGui
 
         void RestartAsAdmin()
         {
-            if (Running) { var _ = Ask("Gerade nicht möglich", "Es läuft noch ein Auftrag. Danach kannst du als Administrator neu starten.", "OK", null); return; }
+            if (Running) { var _ = Ask(L.T("Not possible right now"), L.T("A job is still running. You can restart as administrator afterwards."), "OK", null); return; }
             try
             {
-                var f = Path.Combine(Path.GetTempPath(), "RoboGUI-Neustart.xml"); FromForm().Save(f);
-                Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "\"" + f + "\"") { UseShellExecute = true, Verb = "runas" });
+                var f = Path.Combine(Path.GetTempPath(), "RoboGUI-restart.xml"); FromForm().Save(f);
+                Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "\"" + f + "\" " + L.Override) { UseShellExecute = true, Verb = "runas" });
                 W.Close();
             }
             catch (System.ComponentModel.Win32Exception) { } // UAC prompt declined
@@ -308,9 +308,9 @@ namespace RoboGui
                 var job = FromForm();
                 Btn("Start").IsEnabled = Btn("DryRun").IsEnabled = false;
                 var err = await Task.Run(() => Cmd.Validate(job));
-                if (err != null) { await Ask("So kann es nicht losgehen", err, "OK", null); return; }
+                if (err != null) { await Ask(L.T("Cannot start like this"), err, "OK", null); return; }
                 SaveLast();
-                plan = null; userStop = skipScan = false; samples.Clear(); chart.Clear(); etaSmooth = lastChart = 0; shownVersion = -1; Btn("Pause").Content = "Anhalten"; Btn("Pause").Tag = "\uE769"; ring.Value = 0;
+                plan = null; userStop = skipScan = false; samples.Clear(); chart.Clear(); etaSmooth = lastChart = 0; shownVersion = -1; Btn("Pause").Content = L.T("Pause"); Btn("Pause").Tag = "\uE769"; ring.Value = 0;
                 started = DateTime.Now; clock.Restart();
                 F<RadioButton>("TabStatus").IsChecked = true; F<RadioButton>("FCopied").IsChecked = true;
                 Native.SetThreadExecutionState(0x80000001); // keep the PC awake
@@ -329,7 +329,7 @@ namespace RoboGui
                         {
                             Tick();
                             timer.Stop(); clock.Stop();
-                            if (!await Ask(q.Item1, q.Item2, q.Item3, "Nicht starten")) { run.Stop(); userStop = true; Finish(); return; }
+                            if (!await Ask(q.Item1, q.Item2, q.Item3, L.T("Do not start"))) { run.Stop(); userStop = true; Finish(); return; }
                             timer.Start();
                         }
                     }
@@ -343,25 +343,25 @@ namespace RoboGui
 
         Tuple<string, string, string> Question(Job job, Totals p, bool delT, bool delS)
         {
-            var t = new List<string>(); string title = null, ok = "Trotzdem starten";
+            var t = new List<string>(); string title = null, ok = L.T("Start anyway");
             if (delT && p.Extra + p.ExtraDirs > 0)
             {
-                title = "Im Ziel werden Dateien gelöscht"; ok = "Löschen und starten";
-                t.Add("Diese Dinge liegen nur im Ziel und werden endgültig gelöscht: " + Fmt.N(p.Extra, "Datei", "Dateien") + " (" + Fmt.Bytes(p.ExtraBytes) + ") und " + Fmt.N(p.ExtraDirs, "Ordner", "Ordner") + ".\n\nZiel: " + Cmd.CleanPath(job.Target));
-                if (p.Copied + p.Skipped == 0) t.Add("Achtung: In der Quelle wurde keine einzige Datei gefunden. Prüfe, ob der Quellordner stimmt.");
+                title = L.T("Files in the target will be deleted"); ok = L.T("Delete and start");
+                t.Add(L.F("These items exist only in the target and will be permanently deleted: {0} ({1}) and {2}.\n\nTarget: {3}", Fmt.N(p.Extra, "file", "files"), Fmt.Bytes(p.ExtraBytes), Fmt.N(p.ExtraDirs, "folder", "folders"), Cmd.CleanPath(job.Target)));
+                if (p.Copied + p.Skipped == 0) t.Add(L.T("Warning: not a single file was found in the source. Check that the source folder is correct."));
             }
             if (delS)
             {
-                title = title ?? "In der Quelle werden Dateien gelöscht"; ok = delT ? ok : "Verschieben";
-                t.Add(Fmt.N(p.Copied, "Datei", "Dateien") + " (" + Fmt.Bytes(p.CopiedBytes) + ") " + (p.Copied == 1 ? "wird" : "werden") + " kopiert und danach in der Quelle gelöscht." + (p.Skipped > 0 ? " Übersprungene Dateien bleiben dort liegen." : "") + "\n\nQuelle: " + Cmd.CleanPath(job.Source));
+                title = title ?? L.T("Files in the source will be deleted"); ok = delT ? ok : L.T("Move");
+                t.Add(L.F(p.Copied == 1 ? "{0} file ({1}) will be copied and then deleted from the source." : "{0} files ({1}) will be copied and then deleted from the source.", Fmt.Num(p.Copied), Fmt.Bytes(p.CopiedBytes)) + (p.Skipped > 0 ? " " + L.T("Skipped files stay there.") : "") + "\n\n" + L.T("Source") + ": " + Cmd.CleanPath(job.Source));
             }
             ulong free, a, b;
             if (GetDiskFreeSpaceEx(Path.GetPathRoot(Cmd.CleanPath(job.Target)).TrimEnd('\\') + "\\", out free, out a, out b) && free < (ulong)p.CopiedBytes)
             {
-                title = title ?? "Der Platz im Ziel könnte nicht reichen";
-                t.Add("Zu kopieren sind " + Fmt.Bytes(p.CopiedBytes) + ", frei sind " + Fmt.Bytes(free) + ". Werden vorhandene Dateien ersetzt, kann es trotzdem passen.");
+                title = title ?? L.T("There may not be enough space in the target");
+                t.Add(L.F("{0} need to be copied, {1} are free. It may still fit if existing files are replaced.", Fmt.Bytes(p.CopiedBytes), Fmt.Bytes(free)));
             }
-            if (title != null && run.P.Errors.Count > 0) t.Add("Beim Zählen gab es " + Fmt.N(run.P.Errors.Count, "Fehler", "Fehler") + ", die Zahlen sind deshalb vielleicht nicht vollständig.");
+            if (title != null && run.P.Errors.Count > 0) t.Add(L.P(run.P.Errors.Count, "There was {0} error while counting, so the numbers may be incomplete.", "There were {0} errors while counting, so the numbers may be incomplete."));
             return title == null ? null : Tuple.Create(title, string.Join("\n\n", t), ok);
         }
 
@@ -377,22 +377,22 @@ namespace RoboGui
             Native.SetThreadExecutionState(0x80000000);
             if (phase == Phase.Done && dlg != null) CloseDlg(false);
             int level; var text = run.Explain(out level);
-            if (userStop && run.ListOnly) { level = 1; text = "Es wurde nichts verändert."; }
-            if (run.LogError != null) { text += " Das Protokoll konnte nicht geschrieben werden: " + run.LogError; level = Math.Max(level, 1); }
+            if (userStop && run.ListOnly) { level = 1; text = L.T("Nothing was changed."); }
+            if (run.LogError != null) { text += " " + L.F("The log could not be written: {0}", run.LogError); level = Math.Max(level, 1); }
             if (level == 2) { F<RadioButton>(run.P.Errors.Count > 0 ? "FError" : "FRaw").IsChecked = true; }
             var t = run.P.T;
             Show(Txt("StateIcon"), true); Txt("StateIcon").Text = level == 0 ? "\uE73E" : level == 1 ? "\uE7BA" : "\uE711";
             Txt("StateIcon").Foreground = B(level == 0 ? "Good" : level == 1 ? "Warn" : "Bad");
-            Txt("State").Text = userStop ? (run.ListOnly ? "Nicht gestartet" : "Abgebrochen") : level == 2 ? (run.ExitCode >= 16 || run.StartError != null ? "Fehlgeschlagen" : "Fertig, aber mit Fehlern") : run.ListOnly ? "Probelauf fertig, nichts verändert" : "Fertig";
+            Txt("State").Text = L.T(userStop ? (run.ListOnly ? "Not started" : "Stopped") : level == 2 ? (run.ExitCode >= 16 || run.StartError != null ? "Failed" : "Finished with errors") : run.ListOnly ? "Dry run finished, nothing changed" : "Finished");
             Txt("StateSub").Text = text;
             var bar = ring; bar.IsIndeterminate = false;
             if (!userStop) bar.Value = run.ExitCode >= 16 || run.ExitCode < 0 ? 0 : 1;
             bar.Foreground = B(level == 0 ? "Good" : level == 1 ? "Warn" : "Bad");
             Txt("Percent").Text = "";
-            Txt("Amount").Text = run.ExitCode >= 16 || run.StartError != null ? " " : run.ListOnly ? "Zu kopieren: " + Fmt.N(t.Copied, "Datei", "Dateien") + ", " + Fmt.Bytes(t.CopiedBytes) : Fmt.Bytes(t.CopiedBytes) + " kopiert in " + Fmt.Clock(clock.Elapsed);
-            Txt("Eta").Text = "Beendet um " + ended.ToString("HH:mm:ss") + (run.ExitCode >= 0 && !run.Stopped ? "  ·  Rückgabewert " + run.ExitCode : "");
+            Txt("Amount").Text = run.ExitCode >= 16 || run.StartError != null ? " " : run.ListOnly ? L.F("To copy: {0}, {1}", Fmt.N(t.Copied, "file", "files"), Fmt.Bytes(t.CopiedBytes)) : L.F("{0} copied in {1}", Fmt.Bytes(t.CopiedBytes), Fmt.Clock(clock.Elapsed));
+            Txt("Eta").Text = L.F("Ended at {0}", ended.ToString("HH:mm:ss")) + (run.ExitCode >= 0 && !run.Stopped ? "  ·  " + L.F("exit code {0}", run.ExitCode) : "");
             var avg = run.ListOnly || clock.Elapsed.TotalSeconds < 0.5 ? 0 : t.CopiedBytes / clock.Elapsed.TotalSeconds;
-            Txt("Speed").Text = avg > 0 ? Fmt.Bytes(avg) + "/s" : "–"; Txt("SpeedSub").Text = avg > 0 ? "Durchschnitt" : "";
+            Txt("Speed").Text = avg > 0 ? Fmt.Bytes(avg) + "/s" : "–"; Txt("SpeedSub").Text = avg > 0 ? L.T("Average") : "";
             Show(F<StackPanel>("FilePanel"), false); Show(F<StackPanel>("DonePanel"), true);
             Show(Btn("OpenLog"), run.Job.LogEnabled && !run.ListOnly && run.LogError == null || run.Job.LogEnabled && run.ListOnly && !userStop && run.LogError == null);
             Show(Btn("CopyReport"), !userStop || !run.ListOnly);
@@ -433,9 +433,9 @@ namespace RoboGui
 
             if (phase != Phase.Copy)
             {
-                Txt("State").Text = phase == Phase.Scan ? "Dateien werden gezählt" : "Probelauf, es wird nichts verändert";
+                Txt("State").Text = phase == Phase.Scan ? L.T("Counting files") : L.T("Dry run, nothing is changed");
                 Txt("StateSub").Text = Route(); Txt("Percent").Text = ""; bar.IsIndeterminate = true;
-                Txt("Amount").Text = Fmt.N(t.Copied + t.Skipped, "Datei", "Dateien") + " geprüft, " + Fmt.Bytes(t.CopiedBytes) + " zu kopieren"; Txt("Eta").Text = "Läuft seit " + Fmt.Clock(clock.Elapsed);
+                Txt("Amount").Text = L.F("{0} checked, {1} to copy", Fmt.N(t.Copied + t.Skipped, "file", "files"), Fmt.Bytes(t.CopiedBytes)); Txt("Eta").Text = L.F("Running for {0}", Fmt.Clock(clock.Elapsed));
                 Show(F<StackPanel>("FilePanel"), true); Txt("FileName").Text = dir; Txt("FilePct").Text = ""; Show(F<ProgressBar>("FileBar"), false);
                 Txt("Speed").Text = "–"; Txt("SpeedSub").Text = ""; W.TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Indeterminate;
                 return;
@@ -455,27 +455,27 @@ namespace RoboGui
             if (samples.Count > 1 && !run.Paused) { var a = samples.Last(); var b = samples.First(x => a.Item1 - x.Item1 <= 3); if (a.Item1 > b.Item1) speed = Math.Max(0, (a.Item2 - b.Item2) / (a.Item1 - b.Item1)); }
             if (now - lastChart >= 0.5 && !run.Paused) { lastChart = now; chart.Add(now, speed); }
 
-            Txt("State").Text = run.Paused ? "Angehalten" : waiting ? "Wartet und versucht es dann noch einmal" : run.Job.Mode == CopyMode.Move ? "Wird verschoben" : run.Job.Mode == CopyMode.Mirror ? "Wird gespiegelt" : "Wird kopiert";
+            Txt("State").Text = L.T(run.Paused ? "Paused" : waiting ? "Waiting before trying again" : run.Job.Mode == CopyMode.Move ? "Moving" : run.Job.Mode == CopyMode.Mirror ? "Mirroring" : "Copying");
             Txt("StateSub").Text = Route();
-            Txt("Speed").Text = Fmt.Bytes(speed) + "/s"; Txt("SpeedSub").Text = now > 1 ? "Ø " + Fmt.Bytes(done / now) + "/s" : "";
+            Txt("Speed").Text = Fmt.Bytes(speed) + "/s"; Txt("SpeedSub").Text = now > 1 ? L.F("avg. {0}/s", Fmt.Bytes(done / now)) : "";
             string eta = "";
             if (plan != null)
             {
                 double all = Work(plan.CopiedBytes, plan.Copied, plan.Skipped), f = all > 0 ? Math.Min(0.999, work / all) : 0;
-                bar.IsIndeterminate = false; bar.Value = f; Txt("Percent").Text = Math.Floor(f * 100) + " %";
-                Txt("Amount").Text = Fmt.Bytes(done) + " von " + Fmt.Bytes(plan.CopiedBytes) + "  ·  " + Fmt.Num(t.Copied) + " von " + Fmt.N(plan.Copied, "Datei", "Dateien") + (plan.Skipped > 0 ? "  ·  " + Fmt.Num(t.Copied + t.Skipped) + " von " + Fmt.Num(plan.Copied + plan.Skipped) + " geprüft" : "");
+                bar.IsIndeterminate = false; bar.Value = f; Txt("Percent").Text = L.F("{0}%", Math.Floor(f * 100));
+                Txt("Amount").Text = L.F("{0} of {1}", Fmt.Bytes(done), Fmt.Bytes(plan.CopiedBytes)) + "  ·  " + L.F("{0} of {1}", Fmt.Num(t.Copied), Fmt.N(plan.Copied, "file", "files")) + (plan.Skipped > 0 ? "  ·  " + L.F("{0} of {1} checked", Fmt.Num(t.Copied + t.Skipped), Fmt.Num(plan.Copied + plan.Skipped)) : "");
                 if (samples.Count > 5 && now > 3)
                 {
                     var a = samples.Last(); var b = samples.Peek(); double rate = (a.Item3 - b.Item3) / (a.Item1 - b.Item1);
-                    if (rate > 0) { double e = (all - work) / rate; etaSmooth = etaSmooth <= 0 ? e : etaSmooth * 0.85 + e * 0.15; eta = "  ·  noch " + Fmt.Rough(etaSmooth); }
+                    if (rate > 0) { double e = (all - work) / rate; etaSmooth = etaSmooth <= 0 ? e : etaSmooth * 0.85 + e * 0.15; eta = "  ·  " + L.F("{0} left", Fmt.Rough(etaSmooth)); }
                 }
                 W.TaskbarItemInfo.ProgressState = run.Paused ? TaskbarItemProgressState.Paused : TaskbarItemProgressState.Normal; W.TaskbarItemInfo.ProgressValue = f;
             }
-            else { bar.IsIndeterminate = !run.Paused; Txt("Percent").Text = ""; Txt("Amount").Text = Fmt.Bytes(done) + " kopiert  ·  " + Fmt.N(t.Copied, "Datei", "Dateien"); W.TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Indeterminate; }
-            Txt("Eta").Text = "Läuft seit " + Fmt.Clock(clock.Elapsed) + eta;
+            else { bar.IsIndeterminate = !run.Paused; Txt("Percent").Text = ""; Txt("Amount").Text = L.F("{0} copied", Fmt.Bytes(done)) + "  ·  " + Fmt.N(t.Copied, "file", "files"); W.TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Indeterminate; }
+            Txt("Eta").Text = L.F("Running for {0}", Fmt.Clock(clock.Elapsed)) + eta;
             Show(F<StackPanel>("FilePanel"), true); Show(F<ProgressBar>("FileBar"), !mt);
-            Txt("FileName").Text = cur != null ? (mt ? run.Job.Threads + " gleichzeitig, zuletzt: " : "") + run.P.Short(cur) : dir;
-            Txt("FilePct").Text = cur == null ? "" : mt ? Fmt.Bytes(size) : Math.Floor(pct) + " % von " + Fmt.Bytes(size); F<ProgressBar>("FileBar").Value = cur != null ? pct / 100 : 0;
+            Txt("FileName").Text = cur != null ? (mt ? L.F("{0} in parallel, latest:", run.Job.Threads) + " " : "") + run.P.Short(cur) : dir;
+            Txt("FilePct").Text = cur == null ? "" : mt ? Fmt.Bytes(size) : L.F("{0}% of {1}", Math.Floor(pct), Fmt.Bytes(size)); F<ProgressBar>("FileBar").Value = cur != null ? pct / 100 : 0;
         }
 
         string Route() { return Cmd.CleanPath(run.Job.Source) + "  →  " + Cmd.CleanPath(run.Job.Target); }
@@ -483,13 +483,13 @@ namespace RoboGui
         void Tiles(Totals t, int errors)
         {
             bool del = Cmd.DeletesInTarget(run.Job), plan = run.ListOnly;
-            Txt("LCopied").Text = plan ? "Zu kopieren" : "Kopiert"; Txt("VCopied").Text = Fmt.Num(t.Copied); Txt("SCopied").Text = Fmt.Bytes(t.CopiedBytes) + (t.NewDirs > 0 ? ", " + Fmt.N(t.NewDirs, "neuer Ordner", "neue Ordner") : "");
+            Txt("LCopied").Text = L.T(plan ? "To copy" : "Copied"); Txt("VCopied").Text = Fmt.Num(t.Copied); Txt("SCopied").Text = Fmt.Bytes(t.CopiedBytes) + (t.NewDirs > 0 ? ", " + Fmt.N(t.NewDirs, "new folder", "new folders") : "");
             Txt("VSkipped").Text = Fmt.Num(t.Skipped); Txt("SSkipped").Text = t.Skipped > 0 ? Fmt.Bytes(t.SkippedBytes) + "" : " ";
-            var name = del ? (plan ? "Zu löschen" : "Gelöscht") : "Nur im Ziel";
-            Txt("LExtra").Text = name; F<RadioButton>("FExtra").Content = name; Txt("VExtra").Text = Fmt.Num(t.Extra); Txt("SExtra").Text = t.Extra + t.ExtraDirs > 0 ? Fmt.Bytes(t.ExtraBytes) + ", " + Fmt.N(t.ExtraDirs, "Ordner", "Ordner") : " ";
+            var name = L.T(del ? (plan ? "To delete" : "Deleted") : "Only in target");
+            Txt("LExtra").Text = name; F<RadioButton>("FExtra").Content = name; Txt("VExtra").Text = Fmt.Num(t.Extra); Txt("SExtra").Text = t.Extra + t.ExtraDirs > 0 ? Fmt.Bytes(t.ExtraBytes) + ", " + Fmt.N(t.ExtraDirs, "folder", "folders") : " ";
             long e = Math.Max(errors, t.Failed);
-            Txt("VError").Text = Fmt.Num(e); F<Border>("ErrBox").BorderBrush = B(e > 0 ? "Bad" : "Line"); Txt("SError").Text = e > 0 ? "Gründe unter „Fehler“" : " ";
-            F<RadioButton>("FError").Content = e > 0 ? "Fehler (" + Fmt.Num(e) + ")" : "Fehler";
+            Txt("VError").Text = Fmt.Num(e); F<Border>("ErrBox").BorderBrush = B(e > 0 ? "Bad" : "Line"); Txt("SError").Text = e > 0 ? L.T("Details under “Errors”") : " ";
+            F<RadioButton>("FError").Content = L.T("Errors") + (e > 0 ? " (" + Fmt.Num(e) + ")" : "");
         }
 
         // ---------- List ----------
@@ -517,12 +517,12 @@ namespace RoboGui
             }
             // Newest rows are on top. If the user has scrolled down, leave their position alone.
             var sv = Scroller(list);
-            if (!force && sv != null && sv.VerticalOffset > 0) { Txt("ListHint").Text = "Liste steht still, nach oben scrollen für Neues"; return; }
+            if (!force && sv != null && sv.VerticalOffset > 0) { Txt("ListHint").Text = L.T("List is on hold, scroll up for new entries"); return; }
             Entry[] a;
             lock (run.Lock) { if (!force && run.Version == shownVersion && filter != Kind.Error) return; shownVersion = run.Version; a = run.Items[filter].Reverse().ToArray(); }
             if (filter == Kind.Error) foreach (var x in a) { var h = Fmt.Hint(x.Code); if (h.Length > 0 && x.Reason != null && x.Reason.Length > 0 && !x.Reason.Contains(h)) x.Reason += " " + h; }
             list.ItemsSource = a;
-            Show(Txt("Empty"), a.Length == 0); Txt("Empty").Text = filter == Kind.Folder && Cmd.IsMultiThreaded(run.Job) ? "Neue Ordner meldet Robocopy nur, wenn eine Datei nach der anderen kopiert wird." : "Hier ist noch nichts."; Txt("ListHint").Text = a.Length >= 5000 ? "Die neuesten 5.000 Einträge" : "";
+            Show(Txt("Empty"), a.Length == 0); Txt("Empty").Text = filter == Kind.Folder && Cmd.IsMultiThreaded(run.Job) ? L.T("Robocopy only reports new folders when copying one file at a time.") : L.T("Nothing here yet."); Txt("ListHint").Text = a.Length >= 5000 ? L.T("The latest 5,000 entries") : "";
         }
 
         void Columns()
@@ -534,12 +534,12 @@ namespace RoboGui
         string Report()
         {
             var t = run.P.T; var s = new StringBuilder(); int l; var text = run.Explain(out l);
-            s.AppendLine("- " + (run.ListOnly ? "Probelauf mit Robocopy" : run.Job.Mode == CopyMode.Move ? "Daten mit Robocopy verschoben" : run.Job.Mode == CopyMode.Mirror ? "Ordner mit Robocopy gespiegelt" : "Daten mit Robocopy kopiert"));
-            s.AppendLine("- Quelle: " + Cmd.CleanPath(run.Job.Source)); s.AppendLine("- Ziel: " + Cmd.CleanPath(run.Job.Target));
-            s.AppendLine("- Zeit: " + started.ToString("dd.MM.yyyy HH:mm") + " bis " + ended.ToString("HH:mm") + " Uhr, Dauer " + Fmt.Clock(clock.Elapsed));
-            s.AppendLine("- " + (run.ListOnly ? "Zu kopieren: " : "Kopiert: ") + Fmt.N(t.Copied, "Datei", "Dateien") + ", " + Fmt.Bytes(t.CopiedBytes) + "; übersprungen: " + Fmt.Num(t.Skipped));
-            if (Cmd.DeletesInTarget(run.Job)) s.AppendLine("- Im Ziel " + (run.ListOnly ? "zu löschen: " : "gelöscht: ") + Fmt.N(t.Extra, "Datei", "Dateien") + ", " + Fmt.N(t.ExtraDirs, "Ordner", "Ordner"));
-            s.AppendLine("- Fehler: " + Fmt.Num(Math.Max(t.Failed, run.P.Errors.Values.Count(e => !e.Resolved)))); s.Append("- Ergebnis: " + text);
+            s.AppendLine("- " + L.T(run.ListOnly ? "Dry run with Robocopy" : run.Job.Mode == CopyMode.Move ? "Moved data with Robocopy" : run.Job.Mode == CopyMode.Mirror ? "Mirrored folder with Robocopy" : "Copied data with Robocopy"));
+            s.AppendLine("- " + L.T("Source") + ": " + Cmd.CleanPath(run.Job.Source)); s.AppendLine("- " + L.T("Target") + ": " + Cmd.CleanPath(run.Job.Target));
+            s.AppendLine("- " + L.F("Time: {0:yyyy-MM-dd HH:mm} to {1:HH:mm}, duration {2}", started, ended, Fmt.Clock(clock.Elapsed)));
+            s.AppendLine("- " + L.T(run.ListOnly ? "To copy" : "Copied") + ": " + Fmt.N(t.Copied, "file", "files") + ", " + Fmt.Bytes(t.CopiedBytes) + "; " + L.F("skipped: {0}", Fmt.Num(t.Skipped)));
+            if (Cmd.DeletesInTarget(run.Job)) s.AppendLine("- " + L.T(run.ListOnly ? "To delete in target" : "Deleted in target") + ": " + Fmt.N(t.Extra, "file", "files") + ", " + Fmt.N(t.ExtraDirs, "folder", "folders"));
+            s.AppendLine("- " + L.T("Errors") + ": " + Fmt.Num(Math.Max(t.Failed, run.P.Errors.Values.Count(e => !e.Resolved)))); s.Append("- " + L.T("Result") + ": " + text);
             return s.ToString();
         }
 
@@ -617,7 +617,7 @@ namespace RoboGui
             double w = ActualWidth, h = ActualHeight; if (w < 20 || h < 20) return;
             d.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
             var grid = new Pen(B("Line"), 1); d.DrawLine(grid, new Point(0, h - .5), new Point(w, h - .5));
-            if (pts.Count < 2) { d.DrawText(T("Noch kein Verlauf", "Muted"), new Point(0, 0)); return; }
+            if (pts.Count < 2) { d.DrawText(T(L.T("No history yet"), "Muted"), new Point(0, 0)); return; }
             double max = Math.Max(1, pts.Max(p => p.Y)), x0 = pts[0].X, dx = Math.Max(0.1, pts[pts.Count - 1].X - x0), top = 16;
             Func<Point, Point> m = p => new Point((p.X - x0) / dx * w, h - 1 - p.Y / max * (h - 1 - top));
             d.DrawLine(new Pen(B("Grid"), 1), new Point(0, top + .5), new Point(w, top + .5)); d.DrawText(T("max. " + Fmt.Bytes(max) + "/s", "Muted"), new Point(0, 0));

@@ -1,5 +1,5 @@
 # Runs real copy jobs in a test folder. First run: build.ps1 -Test
-param([Parameter(Mandatory)][string]$WorkDir, [string[]]$Only)
+param([Parameter(Mandatory)][string]$WorkDir, [string[]]$Only, [string]$Lang = 'de')
 $ErrorActionPreference = 'Stop'
 $exe = "$PSScriptRoot\bin\RoboGUI.Test.exe"
 $w = Join-Path $WorkDir (Get-Date -Format 'HHmmss'); New-Item -ItemType Directory -Force $w | Out-Null
@@ -13,7 +13,7 @@ function New-Src($n) {
 function Go($n, $s, $d, $x, $a) {
   "`n######## $n"
   $j = "$w\$n.rcjob"; [IO.File]::WriteAllText($j, "<?xml version=""1.0""?><Job><Source>$s</Source><Target>$d</Target>$x</Job>", [Text.Encoding]::UTF8)
-  $sw = [Diagnostics.Stopwatch]::StartNew(); & $exe $j "$w\$n-" @a; Get-Content "$w\$n-out.txt" -Encoding UTF8; "END $n, Code $LASTEXITCODE, $([math]::Round($sw.Elapsed.TotalSeconds,1)) s" }
+  $sw = [Diagnostics.Stopwatch]::StartNew(); & $exe $j "$w\$n-" @a "--lang=$Lang"; Get-Content "$w\$n-out.txt" -Encoding UTF8; "END $n, Code $LASTEXITCODE, $([math]::Round($sw.Elapsed.TotalSeconds,1)) s" }
 function Want($n) { -not $Only -or $Only -contains $n }
 function Show-Target($d) { 'IN TARGET: ' + ((Get-ChildItem $d -Recurse | ForEach-Object { $_.FullName.Substring($d.Length) }) -join '  ') }
 [Console]::OutputEncoding = [Text.Encoding]::UTF8

@@ -24,10 +24,10 @@ if (-not (Test-Path $ico)) {
 }
 
 $common = @('/nologo', '/noconfig', '/nostdlib+', '/optimize+', '/platform:anycpu', '/langversion:7.3', '/codepage:65001',
-  "/win32manifest:$root\src\app.manifest", "/win32icon:$ico", "/resource:$root\src\MainWindow.xaml,MainWindow.xaml")
+  "/win32manifest:$root\src\app.manifest", "/win32icon:$ico", "/resource:$root\src\MainWindow.xaml,MainWindow.xaml", "/resource:$root\src\de.txt,de.txt")
 $common += 'mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Xml.dll', 'System.Xaml.dll' | ForEach-Object { "/reference:$fw\$_" }
 $common += 'WindowsBase.dll', 'PresentationCore.dll', 'PresentationFramework.dll' | ForEach-Object { "/reference:$fw\WPF\$_" }
-$src = "$root\src\Engine.cs", "$root\src\App.cs"
+$src = "$root\src\Lang.cs", "$root\src\Engine.cs", "$root\src\App.cs"
 
 & $csc @common /target:winexe "/out:$root\dist\RoboGUI.exe" @src
 if ($LASTEXITCODE) { throw 'Build failed.' }

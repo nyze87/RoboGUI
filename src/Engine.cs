@@ -163,22 +163,22 @@ namespace RoboGui
         public static string Validate(Job j)
         {
             string s = CleanPath(j.Source), t = CleanPath(j.Target);
-            if (s.Length == 0) return "Bitte einen Quellordner angeben.";
-            if (t.Length == 0) return "Bitte einen Zielordner angeben.";
-            if (!Regex.IsMatch(s, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)")) return "Die Quelle muss ein vollständiger Pfad sein, zum Beispiel D:\\Daten oder \\\\Server\\Freigabe.";
-            if (!Regex.IsMatch(t, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)")) return "Das Ziel muss ein vollständiger Pfad sein, zum Beispiel E:\\Backup oder \\\\Server\\Freigabe.";
+            if (s.Length == 0) return L.T("Please enter a source folder.");
+            if (t.Length == 0) return L.T("Please enter a target folder.");
+            if (!Regex.IsMatch(s, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)")) return L.T("The source must be a full path, for example D:\\Data or \\\\server\\share.");
+            if (!Regex.IsMatch(t, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)")) return L.T("The target must be a full path, for example E:\\Backup or \\\\server\\share.");
             try { s = CleanPath(Path.GetFullPath(s)); t = CleanPath(Path.GetFullPath(t)); }
-            catch (Exception ex) { return "Ungültiger Pfad: " + ex.Message; }
-            if (s.Equals(t, StringComparison.OrdinalIgnoreCase)) return "Quelle und Ziel sind derselbe Ordner.";
+            catch (Exception ex) { return L.F("Invalid path: {0}", ex.Message); }
+            if (s.Equals(t, StringComparison.OrdinalIgnoreCase)) return L.T("Source and target are the same folder.");
             if (IsInside(t, s) && !SplitList(j.ExcludeDirs).Any(x => CleanPath(x).Equals(t, StringComparison.OrdinalIgnoreCase)))
-                return "Das Ziel liegt innerhalb der Quelle. Wähle ein anderes Ziel oder trag den Zielordner mit vollem Pfad bei „Ordner auslassen“ ein.";
-            if (IsInside(s, t) && DeletesInTarget(j)) return "Die Quelle liegt innerhalb des Ziels. Beim Spiegeln würde die Quelle dabei gelöscht.";
+                return L.T("The target is inside the source. Choose another target, or enter the full target path under “Exclude folders”.");
+            if (IsInside(s, t) && DeletesInTarget(j)) return L.T("The source is inside the target. Mirroring would delete the source.");
             foreach (var tok in Tokens(j.Extra))
-                if (Reserved.Contains(SwitchName(tok))) return "Der Schalter " + tok + " geht hier nicht: Die Oberfläche setzt ihn selbst oder kann damit keinen Status anzeigen.";
-            if (j.LogEnabled && CleanPath(j.LogFile).Length == 0) return "Bitte eine Protokolldatei angeben oder das Protokoll abschalten.";
-            if (!Directory.Exists(s)) return "Der Quellordner ist nicht erreichbar: " + s;
+                if (Reserved.Contains(SwitchName(tok))) return L.F("The switch {0} cannot be used here: RoboGUI sets it itself or cannot show a status with it.", tok);
+            if (j.LogEnabled && CleanPath(j.LogFile).Length == 0) return L.T("Please enter a log file or turn off logging.");
+            if (!Directory.Exists(s)) return L.F("The source folder cannot be reached: {0}", s);
             var root = Path.GetPathRoot(t);
-            if (!Directory.Exists(root)) return "Das Ziel ist nicht erreichbar: " + root;
+            if (!Directory.Exists(root)) return L.F("The target cannot be reached: {0}", root);
             return null;
         }
     }
@@ -362,7 +362,7 @@ namespace RoboGui
             if (id >= 4500 && id < 4600 || (id == 0 && path.StartsWith(target, StringComparison.OrdinalIgnoreCase)))
             {
                 T.Extra++; T.ExtraBytes += bytes;
-                OnEntry(New(Kind.Extra, ExtraText(), "nicht in der Quelle", bytes, path));
+                OnEntry(New(Kind.Extra, ExtraText(), L.T("not in the source"), bytes, path));
                 return;
             }
             CurPath = path; CurSize = bytes; CurPct = 0; curId = id; sawPct = false; WaitingForRetry = false;
@@ -370,17 +370,17 @@ namespace RoboGui
             if (!curCopy || list) FinishCurrent();
         }
 
-        string ExtraText() { return purge ? (list ? "Würde gelöscht" : "Gelöscht") : "Nur im Ziel"; }
+        string ExtraText() { return L.T(purge ? (list ? "Would be deleted" : "Deleted") : "Only in target"); }
 
         void Dir(string label, string path)
         {
             FinishCurrent();
             var m = RxDir.Match(label);
             int id = Labels.Find((m.Success ? m.Groups[1].Value : label).Trim());
-            if (id >= 4400 && id < 4500) { T.ExtraDirs++; OnEntry(New(Kind.Extra, ExtraText(), "Ordner, nicht in der Quelle", -1, path)); return; }
+            if (id >= 4400 && id < 4500) { T.ExtraDirs++; OnEntry(New(Kind.Extra, ExtraText(), L.T("folder, not in the source"), -1, path)); return; }
             CurDir = path; T.Dirs++;
-            if (id == 4302) { T.NewDirs++; OnEntry(New(Kind.Folder, list ? "Neuer Ordner (geplant)" : "Neuer Ordner", "", -1, path)); }
-            else if (id == 4313) OnEntry(New(Kind.Skipped, "Übersprungen", "Ordner ausgeschlossen", -1, path));
+            if (id == 4302) { T.NewDirs++; OnEntry(New(Kind.Folder, L.T(list ? "New folder (planned)" : "New folder"), "", -1, path)); }
+            else if (id == 4313) OnEntry(New(Kind.Skipped, L.T("Skipped"), L.T("folder excluded"), -1, path));
         }
 
         void FinishCurrent()
@@ -390,9 +390,9 @@ namespace RoboGui
             // "Changed" covers two cases, one of which is not copied. Without a percentage, nothing was transferred.
             if (copied && !list && !mt && CurSize > 0 && !sawPct) copied = false;
             if (copied) { T.Copied++; T.CopiedBytes += CurSize; } else { T.Skipped++; T.SkippedBytes += CurSize; }
-            OnEntry(New(copied ? Kind.Copied : Kind.Skipped, copied ? (list ? "Würde kopiert" : "Kopiert") : "Übersprungen", Reason(curId), CurSize, CurPath));
+            OnEntry(New(copied ? Kind.Copied : Kind.Skipped, L.T(copied ? (list ? "Would be copied" : "Copied") : "Skipped"), Reason(curId), CurSize, CurPath));
             Entry err;
-            if (copied && Errors.TryGetValue(CurPath, out err)) { err.Resolved = true; err.Status = "Erledigt nach Wiederholung"; }
+            if (copied && Errors.TryGetValue(CurPath, out err)) { err.Resolved = true; err.Status = L.T("Done after retry"); }
             CurPath = null; CurPct = 0;
         }
 
@@ -400,22 +400,22 @@ namespace RoboGui
         {
             switch (id)
             {
-                case 4102: return "neu";
-                case 4105: case 4205: return "Quelle ist neuer";
-                case 4106: case 4206: return "Quelle ist älter";
-                case 4107: case 4109: case 4207: case 4209: return "geändert";
-                case 4108: case 4208: return "nur Attribute anders";
-                case 4110: case 4210: return "unverändert";
-                case 4202: return "nicht im Ziel vorhanden";
-                case 4203: case 4204: return "im Ziel gibt es einen Ordner mit diesem Namen";
-                case 4211: case 4212: return "Attribut ausgeschlossen";
-                case 4213: return "Name ausgeschlossen";
-                case 4214: return "zu groß";
-                case 4215: return "zu klein";
-                case 4216: return "zu alt";
-                case 4217: return "zu neu";
-                case 4218: return "Verknüpfung ausgeschlossen";
-                case 4605: case 4606: case 4607: case 4609: case 4610: return "nur Rechte/Zeit korrigiert";
+                case 4102: return L.T("new");
+                case 4105: case 4205: return L.T("source is newer");
+                case 4106: case 4206: return L.T("source is older");
+                case 4107: case 4109: case 4207: case 4209: return L.T("changed");
+                case 4108: case 4208: return L.T("only attributes differ");
+                case 4110: case 4210: return L.T("unchanged");
+                case 4202: return L.T("not present in the target");
+                case 4203: case 4204: return L.T("the target has a folder with this name");
+                case 4211: case 4212: return L.T("attribute excluded");
+                case 4213: return L.T("name excluded");
+                case 4214: return L.T("too large");
+                case 4215: return L.T("too small");
+                case 4216: return L.T("too old");
+                case 4217: return L.T("too new");
+                case 4218: return L.T("link excluded");
+                case 4605: case 4606: case 4607: case 4609: case 4610: return L.T("only permissions/time corrected");
             }
             return "";
         }
@@ -429,11 +429,11 @@ namespace RoboGui
             Entry en;
             if (!Errors.TryGetValue(path, out en))
             {
-                en = New(Kind.Error, "Fehler " + code, "", -1, path);
+                en = New(Kind.Error, "", "", -1, path);
                 Errors[path] = en; OnEntry(en);
             }
             en.Code = code; en.Attempts++; en.Resolved = false; en.Time = DateTime.Now.ToString("HH:mm:ss");
-            en.Status = "Fehler " + code + (en.Attempts > 1 ? " (" + en.Attempts + " Versuche)" : "");
+            en.Status = en.Attempts > 1 ? L.F("Error {0} ({1} attempts)", code, en.Attempts) : L.F("Error {0}", code);
             lastError = en; expectMessage = true;
         }
 
@@ -535,7 +535,7 @@ namespace RoboGui
                 t.Copied = r[1][1]; t.Skipped = r[1][2]; t.Mismatch = r[1][3]; t.Failed = r[1][4] + r[0][4]; t.Extra = r[1][5];
                 if (r.Count >= 3) { t.CopiedBytes = r[2][1]; t.SkippedBytes = r[2][2]; t.ExtraBytes = r[2][5]; }
                 if (t.Failed == 0 && ExitCode < 8)
-                    foreach (var e in P.Errors.Values.Where(x => !x.Resolved)) { e.Resolved = true; e.Status = "Erledigt nach Wiederholung"; }
+                    foreach (var e in P.Errors.Values.Where(x => !x.Resolved)) { e.Resolved = true; e.Status = L.T("Done after retry"); }
             }
             else t.Failed = P.Errors.Values.Count(e => !e.Resolved);
         }
@@ -568,22 +568,22 @@ namespace RoboGui
         public string Explain(out int level)
         {
             var t = P.T;
-            if (StartError != null) { level = 2; return "Robocopy konnte nicht gestartet werden: " + StartError; }
-            if (Stopped) { level = 1; return "Abgebrochen. Eine gerade kopierte Datei kann im Ziel unvollständig sein; ein neuer Lauf kopiert sie noch einmal."; }
+            if (StartError != null) { level = 2; return L.F("Robocopy could not be started: {0}", StartError); }
+            if (Stopped) { level = 1; return L.T("Stopped. The file being copied may be incomplete in the target; a new run will copy it again."); }
             if (ExitCode >= 16 || ExitCode < 0)
             {
                 level = 2;
                 var m = P.Messages.Count > 0 ? string.Join(" ", P.Messages) : P.Errors.Values.Select(e => e.Reason + " " + Fmt.Hint(e.Code)).LastOrDefault();
-                return "Robocopy hat den Auftrag nicht ausgeführt. " + m + (Cmd.NeedsAdmin(Job) ? " Für die gewählten Rechte oder den Zugriffsmodus braucht es Administratorrechte, siehe Knopf oben rechts." : "");
+                return L.T("Robocopy did not run the job.") + " " + m + (Cmd.NeedsAdmin(Job) ? " " + L.T("The selected permissions or access mode need administrator rights, see the button at the top right.") : "");
             }
-            if ((ExitCode & 8) != 0) { level = 2; return Fmt.N(t.Failed, "Element konnte", "Elemente konnten") + " nicht kopiert werden. Die Gründe stehen unter „Fehler“."; }
-            if ((ExitCode & 4) != 0) { level = 1; return "Im Ziel gibt es Ordner mit dem Namen einer Datei aus der Quelle oder umgekehrt. Diese Einträge wurden nicht kopiert."; }
+            if ((ExitCode & 8) != 0) { level = 2; return L.P(t.Failed, "{0} item could not be copied. See “Errors” for the reasons.", "{0} items could not be copied. See “Errors” for the reasons."); }
+            if ((ExitCode & 4) != 0) { level = 1; return L.T("The target has folders with the same name as a file in the source, or vice versa. These entries were not copied."); }
             level = 0;
-            var s = (ExitCode & 1) != 0 ? (ListOnly ? "Es gibt Dateien zu kopieren." : "Alle Dateien wurden kopiert.") : "Das Ziel war schon auf dem aktuellen Stand, es gab nichts zu kopieren.";
-            if (Job.Mode == CopyMode.Move && t.Skipped > 0) s += " " + Fmt.N(t.Skipped, "übersprungene Datei liegt", "übersprungene Dateien liegen") + " noch in der Quelle.";
+            var s = L.T((ExitCode & 1) != 0 ? (ListOnly ? "There are files to copy." : "All files were copied.") : "The target was already up to date, there was nothing to copy.");
+            if (Job.Mode == CopyMode.Move && t.Skipped > 0) s += " " + L.P(t.Skipped, "{0} skipped file is still in the source.", "{0} skipped files are still in the source.");
             if ((ExitCode & 2) != 0)
-                s += Cmd.DeletesInTarget(Job) ? (ListOnly ? " Im Ziel würden überzählige Dateien oder Ordner gelöscht." : " Überzählige Dateien und Ordner im Ziel wurden gelöscht.")
-                                              : " Im Ziel liegen zusätzliche Dateien oder Ordner, sie blieben unangetastet.";
+                s += " " + L.T(Cmd.DeletesInTarget(Job) ? (ListOnly ? "Extra files or folders in the target would be deleted." : "Extra files and folders in the target were deleted.")
+                                              : "The target contains additional files or folders, they were left untouched.");
             return s;
         }
     }
@@ -645,35 +645,34 @@ namespace RoboGui
 
     public static class Fmt
     {
-        static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
         public static string Bytes(double b)
         {
             string[] u = { "B", "KB", "MB", "GB", "TB", "PB" }; int i = 0;
             while (b >= 1024 && i < u.Length - 1) { b /= 1024; i++; }
-            return b.ToString(i == 0 || b >= 100 ? "0" : b >= 10 ? "0.0" : "0.00", De) + " " + u[i];
+            return b.ToString(i == 0 || b >= 100 ? "0" : b >= 10 ? "0.0" : "0.00", L.Culture) + " " + u[i];
         }
-        public static string Num(long n) { return n.ToString("N0", De); }
-        public static string N(long n, string one, string many) { return Num(n) + " " + (n == 1 ? one : many); }
+        public static string Num(long n) { return n.ToString("N0", L.Culture); }
+        public static string N(long n, string one, string many) { return Num(n) + " " + L.T(n == 1 ? one : many); }
         public static string Clock(TimeSpan t) { return t.TotalHours >= 1 ? (int)t.TotalHours + t.ToString(@"\:mm\:ss") : t.ToString(@"m\:ss"); }
         public static string Rough(double sec)
         {
-            if (sec < 10) return "wenige Sekunden";
-            if (sec < 60) return "ca. " + Math.Ceiling(sec / 10) * 10 + " Sekunden";
-            if (sec < 3600) return "ca. " + Math.Ceiling(sec / 60) + " Minuten";
-            if (sec > 86400 * 3) return "mehrere Tage";
-            return "ca. " + (int)(sec / 3600) + " Std. " + (int)(sec % 3600 / 60) + " Min.";
+            if (sec < 10) return L.T("a few seconds");
+            if (sec < 60) return L.F("about {0} seconds", Math.Ceiling(sec / 10) * 10);
+            if (sec < 3600) return L.F("about {0} minutes", Math.Ceiling(sec / 60));
+            if (sec > 86400 * 3) return L.T("several days");
+            return L.F("about {0} h {1} min", (int)(sec / 3600), (int)(sec % 3600 / 60));
         }
         public static string Hint(int code)
         {
             switch (code)
             {
-                case 5: return "Tipp: als Administrator starten oder Zugriffsmodus „Neustart + Sicherung“ (/ZB) wählen.";
-                case 32: case 33: return "Tipp: Die Datei ist in einem Programm geöffnet. Programm schließen und erneut starten.";
-                case 2: case 3: return "Tipp: Datei oder Ordner wurde während des Laufs verschoben oder gelöscht.";
-                case 53: case 67: return "Tipp: Server oder Freigabe nicht gefunden. Namen und Netzwerk prüfen.";
-                case 59: case 64: case 121: return "Tipp: Die Netzwerkverbindung wurde unterbrochen. Neustartmodus (/Z) hilft bei wackligen Leitungen.";
-                case 112: return "Tipp: Auf dem Ziellaufwerk ist kein Platz mehr.";
-                case 1314: return "Tipp: Dafür sind Administratorrechte nötig.";
+                case 5: return L.T("Tip: run as administrator or choose the access mode “Restartable + backup” (/ZB).");
+                case 32: case 33: return L.T("Tip: the file is open in a program. Close the program and start again.");
+                case 2: case 3: return L.T("Tip: the file or folder was moved or deleted during the run.");
+                case 53: case 67: return L.T("Tip: server or share not found. Check the name and the network.");
+                case 59: case 64: case 121: return L.T("Tip: the network connection was interrupted. Restartable mode (/Z) helps with unstable connections.");
+                case 112: return L.T("Tip: the target drive is full.");
+                case 1314: return L.T("Tip: this requires administrator rights.");
             }
             return "";
         }
