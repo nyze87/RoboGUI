@@ -1,4 +1,4 @@
-# Builds RobocopyGui.exe with the Visual Studio compiler. -Test also builds the test version.
+# Builds RoboGUI.exe with the Visual Studio compiler. -Test also builds the test version.
 param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -29,12 +29,12 @@ $common += 'mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Xml.dll', 'S
 $common += 'WindowsBase.dll', 'PresentationCore.dll', 'PresentationFramework.dll' | ForEach-Object { "/reference:$fw\WPF\$_" }
 $src = "$root\src\Engine.cs", "$root\src\App.cs"
 
-& $csc @common /target:winexe "/out:$root\dist\RobocopyGui.exe" @src
+& $csc @common /target:winexe "/out:$root\dist\RoboGUI.exe" @src
 if ($LASTEXITCODE) { throw 'Build failed.' }
-Copy-Item "$root\src\app.config" "$root\dist\RobocopyGui.exe.config"
+Copy-Item "$root\src\app.config" "$root\dist\RoboGUI.exe.config"
 if ($Test) {
   New-Item -ItemType Directory -Force "$root\tests\bin" | Out-Null
-  & $csc @common /target:exe /define:TEST "/out:$root\tests\bin\RobocopyGui.Test.exe" @src "$root\tests\TestHook.cs"
+  & $csc @common /target:exe /define:TEST "/out:$root\tests\bin\RoboGUI.Test.exe" @src "$root\tests\TestHook.cs"
   if ($LASTEXITCODE) { throw 'Building the test version failed.' }
 }
-Get-Item "$root\dist\RobocopyGui.exe" | Select-Object FullName, Length
+Get-Item "$root\dist\RoboGUI.exe" | Select-Object FullName, Length

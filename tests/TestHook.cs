@@ -1,5 +1,5 @@
 // Test build only (build.ps1 -Test). Runs a job unattended, takes screenshots and prints the final state.
-// Usage: RobocopyGui.Test.exe <job.rcjob> <image prefix> [list] [yes|no] [stop=<s>] [pause=<s>] [light] [setup]
+// Usage: RoboGUI.Test.exe <job.rcjob> <image prefix> [list] [yes|no] [stop=<s>] [pause=<s>] [light] [setup]
 using System;
 using System.IO;
 using System.Linq;
@@ -9,7 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace RobocopyGui
+namespace RoboGui
 {
     static class TestHook
     {

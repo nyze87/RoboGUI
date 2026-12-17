@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml.Serialization;
 
-namespace RobocopyGui
+namespace RoboGui
 {
     public enum CopyMode { Copy, Mirror, Move }
 

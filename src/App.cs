@@ -19,11 +19,11 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Robocopy Oberfläche")]
-[assembly: AssemblyProduct("Robocopy Oberfläche")]
+[assembly: AssemblyTitle("RoboGUI")]
+[assembly: AssemblyProduct("RoboGUI")]
 [assembly: AssemblyVersion("1.1.0.0")]
 
-namespace RobocopyGui
+namespace RoboGui
 {
     public static class Program
     {
@@ -49,7 +49,9 @@ namespace RobocopyGui
     public partial class Ui
     {
         public readonly Window W;
-        static readonly string LastFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RobocopyGui", "letzter-auftrag.xml");
+        static readonly string AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        static readonly string LastFile = Path.Combine(AppData, "RoboGUI", "letzter-auftrag.xml");
+        static readonly string OldLastFile = Path.Combine(AppData, "RobocopyGui", "letzter-auftrag.xml"); // used up to version 1.1
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         readonly SpeedChart chart = new SpeedChart();
         readonly Ring ring = new Ring();
@@ -161,7 +163,7 @@ namespace RobocopyGui
             {
                 if (Running)
                 {
-                    if (MessageBox.Show(W, "Es wird noch kopiert. Beim Schließen wird Robocopy abgebrochen.\n\nTrotzdem schließen?", "Robocopy Oberfläche", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { e.Cancel = true; return; }
+                    if (MessageBox.Show(W, "Es wird noch kopiert. Beim Schließen wird Robocopy abgebrochen.\n\nTrotzdem schließen?", "RoboGUI", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { e.Cancel = true; return; }
                     userStop = true; run.Stop();
                 }
                 SaveLast();
@@ -169,7 +171,7 @@ namespace RobocopyGui
             timer.Tick += (s, e) => Tick();
 
             Job j = null;
-            try { j = Job.Load(jobFile ?? LastFile); } catch { }
+            try { j = Job.Load(jobFile ?? (File.Exists(LastFile) ? LastFile : OldLastFile)); } catch { }
             ToForm(j ?? new Job());
         }
 
@@ -274,7 +276,7 @@ namespace RobocopyGui
             if (Running) { var _ = Ask("Gerade nicht möglich", "Es läuft noch ein Auftrag. Danach kannst du als Administrator neu starten.", "OK", null); return; }
             try
             {
-                var f = Path.Combine(Path.GetTempPath(), "RobocopyGui-Neustart.xml"); FromForm().Save(f);
+                var f = Path.Combine(Path.GetTempPath(), "RoboGUI-Neustart.xml"); FromForm().Save(f);
                 Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "\"" + f + "\"") { UseShellExecute = true, Verb = "runas" });
                 W.Close();
             }

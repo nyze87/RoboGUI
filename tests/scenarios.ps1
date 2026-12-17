@@ -1,7 +1,7 @@
 # Runs real copy jobs in a test folder. First run: build.ps1 -Test
 param([Parameter(Mandatory)][string]$WorkDir, [string[]]$Only)
 $ErrorActionPreference = 'Stop'
-$exe = "$PSScriptRoot\bin\RobocopyGui.Test.exe"
+$exe = "$PSScriptRoot\bin\RoboGUI.Test.exe"
 $w = Join-Path $WorkDir (Get-Date -Format 'HHmmss'); New-Item -ItemType Directory -Force $w | Out-Null
 $uml = [string][char]0xE4 + [char]0xF6 + [char]0xFC; $euro = [string][char]0x20AC
 function New-Src($n) {
