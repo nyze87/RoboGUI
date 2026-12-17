@@ -1,0 +1,4 @@
+dist/
+tests/bin/
+.vs/
+*.log
