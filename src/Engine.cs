@@ -200,6 +200,7 @@ namespace RobocopyGui
         public int Code;
         public int Attempts;
         public bool Resolved;
+        public bool Done { get { return Resolved; } }
     }
 
     public class Totals

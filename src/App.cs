@@ -14,13 +14,14 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Robocopy Oberfläche")]
 [assembly: AssemblyProduct("Robocopy Oberfläche")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace RobocopyGui
 {
@@ -51,6 +52,7 @@ namespace RobocopyGui
         static readonly string LastFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RobocopyGui", "letzter-auftrag.xml");
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         readonly SpeedChart chart = new SpeedChart();
+        readonly Ring ring = new Ring();
         readonly bool admin = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 
         enum Phase { Idle, Scan, Copy, List, Done }
@@ -87,6 +89,12 @@ namespace RobocopyGui
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml")) W = (Window)XamlReader.Load(s);
             ApplyTheme();
             F<Border>("ChartHost").Child = chart; chart.Ui = this;
+            F<Border>("RingHost").Child = ring; ring.SetResourceReference(Ring.TrackProperty, "TrackBg"); ring.Foreground = B("Accent");
+            Btn("WinMin").Click += (s, e) => W.WindowState = WindowState.Minimized;
+            Btn("WinMax").Click += (s, e) => W.WindowState = W.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            Btn("WinClose").Click += (s, e) => W.Close();
+            // Ohne Standardrahmen ragt ein maximiertes Fenster ein paar Pixel über den Bildschirm hinaus.
+            W.StateChanged += (s, e) => { bool m = W.WindowState == WindowState.Maximized; F<Grid>("Root").Margin = new Thickness(m ? 7 : 0); Btn("WinMax").Content = m ? "\uE923" : "\uE922"; };
             W.TaskbarItemInfo = new TaskbarItemInfo();
             W.Height = Math.Min(W.Height, SystemParameters.WorkArea.Height); W.Width = Math.Min(W.Width, SystemParameters.WorkArea.Width);
 
@@ -125,7 +133,7 @@ namespace RobocopyGui
                 userStop = true; if (run != null) run.Stop();
             };
             Btn("Skip").Click += (s, e) => { skipScan = true; if (phase == Phase.Scan) run.Stop(); };
-            Btn("Pause").Click += (s, e) => { if (run == null) return; run.TogglePause(); samples.Clear(); etaSmooth = 0; Btn("Pause").Content = run.Paused ? "Fortsetzen" : "Anhalten"; Tick(); };
+            Btn("Pause").Click += (s, e) => { if (run == null) return; run.TogglePause(); samples.Clear(); etaSmooth = 0; Btn("Pause").Content = run.Paused ? "Fortsetzen" : "Anhalten"; Btn("Pause").Tag = run.Paused ? "\uE768" : "\uE769"; Tick(); };
             Btn("OpenTarget").Click += (s, e) => Explorer(Cmd.CleanPath(run.Job.Target), false);
             Btn("OpenLog").Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Cmd.CleanPath(run.Job.LogFile)) { UseShellExecute = true }); } catch (Exception ex) { var _ = Ask("Protokoll lässt sich nicht öffnen", ex.Message, "OK", null); } };
             Btn("Open").Click += async (s, e) =>
@@ -148,7 +156,7 @@ namespace RobocopyGui
             F<ListView>("List").MouseDoubleClick += (s, e) => { var x = F<ListView>("List").SelectedItem as Entry; if (x != null) Explorer(x.Path, true); };
             F<ListView>("List").SizeChanged += (s, e) => Columns();
 
-            W.SourceInitialized += (s, e) => { int v = dark ? 1 : 0; DwmSetWindowAttribute(new WindowInteropHelper(W).Handle, 20, ref v, 4); };
+            W.SourceInitialized += (s, e) => { int v = dark ? 1 : 0; var h = new WindowInteropHelper(W).Handle; DwmSetWindowAttribute(h, 20, ref v, 4); int round = 2; DwmSetWindowAttribute(h, 33, ref round, 4); };
             W.Closing += (s, e) =>
             {
                 if (Running)
@@ -213,7 +221,7 @@ namespace RobocopyGui
             Box("LogFile").IsEnabled = Chk("LogAppend").IsEnabled = j.LogEnabled;
             Box("CmdText").Text = Cmd.CleanPath(j.Source).Length == 0 || Cmd.CleanPath(j.Target).Length == 0 ? "Der fertige Befehl erscheint hier, sobald Quelle und Ziel feststehen." : Cmd.Display(j);
             Btn("CopyCmd").IsEnabled = Cmd.CleanPath(j.Source).Length > 0 && Cmd.CleanPath(j.Target).Length > 0;
-            if (!admin) Txt("AdminText").Text = Cmd.NeedsAdmin(j) ? "Diese Einstellungen brauchen Administratorrechte" : "";
+            if (!admin) Txt("AdminText").Text = Cmd.NeedsAdmin(j) ? "Braucht Administratorrechte" : "";
         }
 
         void ApplyPreset(int v)
@@ -300,7 +308,7 @@ namespace RobocopyGui
                 var err = await Task.Run(() => Cmd.Validate(job));
                 if (err != null) { await Ask("So kann es nicht losgehen", err, "OK", null); return; }
                 SaveLast();
-                plan = null; userStop = skipScan = false; samples.Clear(); chart.Clear(); etaSmooth = lastChart = 0; shownVersion = -1; Btn("Pause").Content = "Anhalten";
+                plan = null; userStop = skipScan = false; samples.Clear(); chart.Clear(); etaSmooth = lastChart = 0; shownVersion = -1; Btn("Pause").Content = "Anhalten"; Btn("Pause").Tag = "\uE769"; ring.Value = 0;
                 started = DateTime.Now; clock.Restart();
                 F<RadioButton>("TabStatus").IsChecked = true; F<RadioButton>("FCopied").IsChecked = true;
                 Native.SetThreadExecutionState(0x80000001); // PC nicht in den Ruhezustand schicken
@@ -371,14 +379,14 @@ namespace RobocopyGui
             if (run.LogError != null) { text += " Das Protokoll konnte nicht geschrieben werden: " + run.LogError; level = Math.Max(level, 1); }
             if (level == 2) { F<RadioButton>(run.P.Errors.Count > 0 ? "FError" : "FRaw").IsChecked = true; }
             var t = run.P.T;
-            Show(Txt("StateIcon"), true); Txt("StateIcon").Text = level == 0 ? "✓" : level == 1 ? "!" : "✕";
+            Show(Txt("StateIcon"), true); Txt("StateIcon").Text = level == 0 ? "\uE73E" : level == 1 ? "\uE7BA" : "\uE711";
             Txt("StateIcon").Foreground = B(level == 0 ? "Good" : level == 1 ? "Warn" : "Bad");
             Txt("State").Text = userStop ? (run.ListOnly ? "Nicht gestartet" : "Abgebrochen") : level == 2 ? (run.ExitCode >= 16 || run.StartError != null ? "Fehlgeschlagen" : "Fertig, aber mit Fehlern") : run.ListOnly ? "Probelauf fertig, nichts verändert" : "Fertig";
             Txt("StateSub").Text = text;
-            var bar = F<ProgressBar>("Bar"); bar.IsIndeterminate = false;
+            var bar = ring; bar.IsIndeterminate = false;
             if (!userStop) bar.Value = run.ExitCode >= 16 || run.ExitCode < 0 ? 0 : 1;
             bar.Foreground = B(level == 0 ? "Good" : level == 1 ? "Warn" : "Bad");
-            if (!userStop) Txt("Percent").Text = "";
+            Txt("Percent").Text = "";
             Txt("Amount").Text = run.ExitCode >= 16 || run.StartError != null ? " " : run.ListOnly ? "Zu kopieren: " + Fmt.N(t.Copied, "Datei", "Dateien") + ", " + Fmt.Bytes(t.CopiedBytes) : Fmt.Bytes(t.CopiedBytes) + " kopiert in " + Fmt.Clock(clock.Elapsed);
             Txt("Eta").Text = "Beendet um " + ended.ToString("HH:mm:ss") + (run.ExitCode >= 0 && !run.Stopped ? "  ·  Rückgabewert " + run.ExitCode : "");
             var avg = run.ListOnly || clock.Elapsed.TotalSeconds < 0.5 ? 0 : t.CopiedBytes / clock.Elapsed.TotalSeconds;
@@ -395,6 +403,7 @@ namespace RobocopyGui
         {
             Show(F<Grid>("StatusPage"), status); Show(F<ScrollViewer>("SetupPage"), !status); Show(F<DockPanel>("CmdRow"), !status); Show(F<StackPanel>("PresetRow"), !status);
             if (status) RefreshList(true);
+            (status ? (UIElement)F<Grid>("StatusPage") : F<ScrollViewer>("SetupPage")).BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
         }
 
         void Buttons()
@@ -418,14 +427,14 @@ namespace RobocopyGui
             Tiles(t, errors);
             if (now - lastList > 0.6) { lastList = now; RefreshList(false); }
             Show(Txt("StateIcon"), false);
-            var bar = F<ProgressBar>("Bar"); bar.Foreground = B("Accent");
+            var bar = ring; bar.Foreground = B("Accent");
 
             if (phase != Phase.Copy)
             {
                 Txt("State").Text = phase == Phase.Scan ? "Dateien werden gezählt" : "Probelauf, es wird nichts verändert";
                 Txt("StateSub").Text = Route(); Txt("Percent").Text = ""; bar.IsIndeterminate = true;
                 Txt("Amount").Text = Fmt.N(t.Copied + t.Skipped, "Datei", "Dateien") + " geprüft, " + Fmt.Bytes(t.CopiedBytes) + " zu kopieren"; Txt("Eta").Text = "Läuft seit " + Fmt.Clock(clock.Elapsed);
-                Show(F<StackPanel>("FilePanel"), true); Txt("FileName").Text = dir; Txt("FilePct").Text = ""; F<ProgressBar>("FileBar").Value = 0;
+                Show(F<StackPanel>("FilePanel"), true); Txt("FileName").Text = dir; Txt("FilePct").Text = ""; Show(F<ProgressBar>("FileBar"), false);
                 Txt("Speed").Text = "–"; Txt("SpeedSub").Text = ""; W.TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Indeterminate;
                 return;
             }
@@ -473,11 +482,11 @@ namespace RobocopyGui
         {
             bool del = Cmd.DeletesInTarget(run.Job), plan = run.ListOnly;
             Txt("LCopied").Text = plan ? "Zu kopieren" : "Kopiert"; Txt("VCopied").Text = Fmt.Num(t.Copied); Txt("SCopied").Text = Fmt.Bytes(t.CopiedBytes) + (t.NewDirs > 0 ? ", " + Fmt.N(t.NewDirs, "neuer Ordner", "neue Ordner") : "");
-            Txt("VSkipped").Text = Fmt.Num(t.Skipped); Txt("SSkipped").Text = t.Skipped > 0 ? Fmt.Bytes(t.SkippedBytes) + ", schon aktuell oder ausgeschlossen" : " ";
+            Txt("VSkipped").Text = Fmt.Num(t.Skipped); Txt("SSkipped").Text = t.Skipped > 0 ? Fmt.Bytes(t.SkippedBytes) + "" : " ";
             var name = del ? (plan ? "Zu löschen" : "Gelöscht") : "Nur im Ziel";
             Txt("LExtra").Text = name; F<RadioButton>("FExtra").Content = name; Txt("VExtra").Text = Fmt.Num(t.Extra); Txt("SExtra").Text = t.Extra + t.ExtraDirs > 0 ? Fmt.Bytes(t.ExtraBytes) + ", " + Fmt.N(t.ExtraDirs, "Ordner", "Ordner") : " ";
             long e = Math.Max(errors, t.Failed);
-            Txt("VError").Text = (e > 0 ? "✕ " : "") + Fmt.Num(e); F<Border>("ErrBox").BorderBrush = B(e > 0 ? "Bad" : "Line"); Txt("SError").Text = e > 0 ? "Gründe in der Liste unter „Fehler“" : " ";
+            Txt("VError").Text = Fmt.Num(e); F<Border>("ErrBox").BorderBrush = B(e > 0 ? "Bad" : "Line"); Txt("SError").Text = e > 0 ? "Gründe unter „Fehler“" : " ";
             F<RadioButton>("FError").Content = e > 0 ? "Fehler (" + Fmt.Num(e) + ")" : "Fehler";
         }
 
@@ -516,7 +525,7 @@ namespace RobocopyGui
 
         void Columns()
         {
-            var l = F<ListView>("List"); var g = ((GridView)l.View).Columns; double w = l.ActualWidth - 72 - 170 - 84 - 24;
+            var l = F<ListView>("List"); var g = ((GridView)l.View).Columns; double w = l.ActualWidth - 72 - 190 - 84 - 28;
             if (w > 200) { g[2].Width = Math.Floor(w * 0.55); g[4].Width = Math.Floor(w * 0.45); }
         }
 
@@ -541,9 +550,9 @@ namespace RobocopyGui
             if (TestHook.Light) dark = false;
 #endif
             Action<string, string, string> c = (n, l, d) => { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? d : l)); b.Freeze(); W.Resources[n] = b; };
-            c("Page", "#f4f4f4", "#101010"); c("Surface", "#ffffff", "#191919"); c("Field", "#f7f7f7", "#232323"); c("Line", "#dcdcdc", "#383838"); c("Grid", "#ececec", "#262626");
-            c("Ink", "#191919", "#efefef"); c("Muted", "#666666", "#9c9c9c"); c("Pick", "#dfe9f6", "#2c3947"); c("Thumb", "#c2c2c2", "#555555"); c("TrackBg", "#dbe8f8", "#233140");
-            c("Accent", "#257de0", "#338ced"); c("AccentFill", "#2370cd", "#2370cd"); c("Good", "#0aac23", "#0aac23"); c("Warn", "#fbb315", "#fbb315"); c("Bad", "#dc3c3d", "#dc3c3d");
+            c("Page", "#f2f4f7", "#0f1115"); c("Surface", "#ffffff", "#181b21"); c("Raised", "#e6eaf0", "#232831"); c("Seg", "#ffffff", "#39414e"); c("Field", "#f6f8fa", "#12151a"); c("Line", "#dfe4ea", "#272c35"); c("Grid", "#e9edf2", "#232831");
+            c("Ink", "#16191d", "#eef1f5"); c("Muted", "#5c6570", "#98a1ae"); c("Pick", "#e4eefb", "#1b2a3e"); c("Thumb", "#b4bcc7", "#4a5361"); c("TrackBg", "#dce7f5", "#232b37");
+            c("Accent", "#257de0", "#3d94f2"); c("AccentFill", "#2370cd", "#2370cd"); c("Good", "#0a9a20", "#2bbf43"); c("Warn", "#c98300", "#fbb315"); c("Bad", "#dc3c3d", "#f05a5b");
         }
 
         [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
@@ -551,6 +560,37 @@ namespace RobocopyGui
         [StructLayout(LayoutKind.Sequential)] struct FLASHWINFO { public uint Size; public IntPtr Hwnd; public uint Flags, Count, Timeout; }
         [DllImport("user32")] static extern bool FlashWindowEx(ref FLASHWINFO f);
         void Flash() { var f = new FLASHWINFO { Hwnd = new WindowInteropHelper(W).Handle, Flags = 2, Count = 4 }; f.Size = (uint)Marshal.SizeOf(f); FlashWindowEx(ref f); }
+    }
+
+    /// <summary>Fortschrittsring. Werte gleiten; ohne bekannten Stand läuft ein Bogen im Kreis.</summary>
+    class Ring : FrameworkElement
+    {
+        static DependencyProperty Reg(string n, Type t, object def) { return DependencyProperty.Register(n, t, typeof(Ring), new FrameworkPropertyMetadata(def, FrameworkPropertyMetadataOptions.AffectsRender)); }
+        public static readonly DependencyProperty TrackProperty = Reg("Track", typeof(Brush), Brushes.Gray);
+        static readonly DependencyProperty ForegroundProperty = Reg("Foreground", typeof(Brush), Brushes.Blue);
+        static readonly DependencyProperty ShownProperty = Reg("Shown", typeof(double), 0.0);
+        static readonly DependencyProperty SpinProperty = Reg("Spin", typeof(double), 0.0);
+        double target; bool indeterminate;
+        public Brush Foreground { get { return (Brush)GetValue(ForegroundProperty); } set { SetValue(ForegroundProperty, value); } }
+        public double Value { get { return target; } set { if (target == value) return; target = value; BeginAnimation(ShownProperty, new DoubleAnimation(value, TimeSpan.FromMilliseconds(250))); } }
+        public bool IsIndeterminate
+        {
+            get { return indeterminate; }
+            set { if (indeterminate == value) return; indeterminate = value; BeginAnimation(SpinProperty, value ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.4)) { RepeatBehavior = RepeatBehavior.Forever } : null); InvalidateVisual(); }
+        }
+        protected override void OnRender(DrawingContext d)
+        {
+            const double t = 12; double r = Math.Min(ActualWidth, ActualHeight) / 2 - t / 2; if (r <= 0) return;
+            var c = new Point(ActualWidth / 2, ActualHeight / 2);
+            d.DrawEllipse(null, new Pen((Brush)GetValue(TrackProperty), t), c, r, r);
+            double start = indeterminate ? (double)GetValue(SpinProperty) : 0, sweep = indeterminate ? 80 : 360 * (double)GetValue(ShownProperty);
+            if (sweep <= 0.5) return;
+            var pen = new Pen(Foreground, t) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            if (sweep >= 359.9) { d.DrawEllipse(null, pen, c, r, r); return; }
+            Func<double, Point> at = a => new Point(c.X + r * Math.Sin(a * Math.PI / 180), c.Y - r * Math.Cos(a * Math.PI / 180));
+            var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(at(start), false, false); x.ArcTo(at(start + sweep), new Size(r, r), 0, sweep > 180, SweepDirection.Clockwise, true, false); }
+            d.DrawGeometry(null, pen, g);
+        }
     }
 
     /// <summary>Geschwindigkeit über die Zeit, eine Linie, Werte beim Überfahren.</summary>
@@ -575,7 +615,7 @@ namespace RobocopyGui
             double w = ActualWidth, h = ActualHeight; if (w < 20 || h < 20) return;
             d.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
             var grid = new Pen(B("Line"), 1); d.DrawLine(grid, new Point(0, h - .5), new Point(w, h - .5));
-            if (pts.Count < 2) { d.DrawText(T("Noch zu kurz für einen Verlauf", "Muted"), new Point(0, 0)); return; }
+            if (pts.Count < 2) { d.DrawText(T("Noch kein Verlauf", "Muted"), new Point(0, 0)); return; }
             double max = Math.Max(1, pts.Max(p => p.Y)), x0 = pts[0].X, dx = Math.Max(0.1, pts[pts.Count - 1].X - x0), top = 16;
             Func<Point, Point> m = p => new Point((p.X - x0) / dx * w, h - 1 - p.Y / max * (h - 1 - top));
             d.DrawLine(new Pen(B("Grid"), 1), new Point(0, top + .5), new Point(w, top + .5)); d.DrawText(T("max. " + Fmt.Bytes(max) + "/s", "Muted"), new Point(0, 0));
