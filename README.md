@@ -26,7 +26,7 @@ Robocopy ships with Windows and is fast and reliable, but it has dozens of switc
 
 ## Features
 
-| | |
+| Feature | What it does |
 |---|---|
 | **Copy, mirror, move** | Each mode explains in plain words what happens to your files |
 | **Live status** | Percentage, speed curve, remaining time, current file, and counters for copied, skipped, deleted and failed files |
