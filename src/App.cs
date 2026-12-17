@@ -21,7 +21,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("RoboGUI")]
 [assembly: AssemblyProduct("RoboGUI")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.2.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // never load system libraries from the program folder
 
 namespace RoboGui
@@ -51,8 +51,8 @@ namespace RoboGui
     {
         public readonly Window W;
         static readonly string AppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        static readonly string LastFile = Path.Combine(AppData, "RoboGUI", "letzter-auftrag.xml");
-        static readonly string OldLastFile = Path.Combine(AppData, "RobocopyGui", "letzter-auftrag.xml"); // used up to version 1.1
+        static readonly string LastFile = Path.Combine(AppData, "RoboGUI", "lastjob.xml");
+        static readonly string[] OldLastFiles = { Path.Combine(AppData, "RoboGUI", "letzter-auftrag.xml"), Path.Combine(AppData, "RobocopyGui", "letzter-auftrag.xml") }; // up to 1.1.1 and up to 1.1
         readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         readonly SpeedChart chart = new SpeedChart();
         readonly Ring ring = new Ring();
@@ -172,7 +172,7 @@ namespace RoboGui
             timer.Tick += (s, e) => Tick();
 
             Job j = null;
-            try { j = Job.Load(jobFile ?? (File.Exists(LastFile) ? LastFile : OldLastFile)); } catch { }
+            try { j = Job.Load(jobFile ?? (new[] { LastFile }.Concat(OldLastFiles).FirstOrDefault(File.Exists) ?? LastFile)); } catch { }
             if (jobFile != null && IsRestartFile(jobFile)) try { File.Delete(jobFile); } catch { }
             ToForm(j ?? new Job());
         }
@@ -180,7 +180,7 @@ namespace RoboGui
         bool Running { get { return phase == Phase.Scan || phase == Phase.Copy || phase == Phase.List; } }
         void SaveLast() {
 #if !TEST
-            try { FromForm().Save(LastFile); } catch { }
+            try { FromForm().Save(LastFile); File.Delete(OldLastFiles[0]); } catch { }
 #endif
         }
 
