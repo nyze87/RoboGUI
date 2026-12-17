@@ -109,6 +109,10 @@ You need the C# compiler from Visual Studio or the Visual Studio Build Tools.
 
 </details>
 
+## License
+
+[MIT](LICENSE)
+
 ---
 
 RoboGUI is an independent project and not affiliated with Microsoft.
