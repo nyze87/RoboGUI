@@ -29,6 +29,15 @@ if (Want 'dryrun') { $s, $d = New-Src 'dryrun'; Go 'dryrun' $s $d '<Mode>Mirror<
 if (Want 'xo') { $s, $d = New-Src 'xo'; Go 'xo' $s $d '<SkipOlder>true</SkipOlder><ExcludeFiles>*.tmp; null.dat</ExcludeFiles><ExcludeDirs>empty</ExcludeDirs><Threads>1</Threads>' @(); Show-Target $d }
 if (Want 'move') { $s, $d = New-Src 'move'; Go 'move' $s $d '<Mode>Move</Mode><Threads>4</Threads>' @('light'); 'LEFT IN SOURCE: ' + @(Get-ChildItem $s -Recurse -ErrorAction SilentlyContinue).Count }
 if (Want 'error') { $s, $d = New-Src 'error'; Go 'error' $s $d '<Extra>/NOSUCHSWITCH</Extra>' @(); Go 'nested' $s "$s\sub folder" '' @(); Go 'blockedSwitch' $s $d '<Extra>/NFL</Extra>' @() }
+if (Want 'injection') { # every prompt is declined, so nothing may ever be deleted
+  $esc = { [Security.SecurityElement]::Escape($args[0]) }; $k = 0
+  $cases = '<Extra>/PURGE</Extra>', '<Extra>-PURGE</Extra>', '<Extra>-mir</Extra>', "<Extra>$(& $esc '"/PURGE"')</Extra>", "<Extra>$(& $esc '/PU"RG"E')</Extra>", "<Extra>$(& $esc '"-PURGE"')</Extra>", "<Extra>$(& $esc '\" /PURGE \"')</Extra>", "<Extra>$(& $esc '/XD "a\" "/PURGE"')</Extra>",
+    "<Extra>$(& $esc '/XF a"b /PURGE "c')</Extra>", "<Extra>$(& $esc '"/MOVE"')</Extra>", '<Extra>-MOV</Extra>', '<Access>Z /PURGE</Access>', '<CopyFlags>DAT /PURGE</CopyFlags>', '<Files>-PURGE</Files>', '<ExcludeFiles>-PURGE</ExcludeFiles>', '<ExcludeDirs>a; -PURGE</ExcludeDirs>',
+    "<Files>$(& $esc '*.*" -PURGE "x')</Files>", "<LogEnabled>true</LogEnabled><LogFile>$w\report.cmd</LogFile>", "<LogEnabled>true</LogEnabled><LogFile>$w\x.cmd:a.log</LogFile>"
+  foreach ($c in $cases) { $k++; $s, $d = New-Src "injection$k"; $before = @(Get-ChildItem $s, $d -Recurse).Count
+    $o = Go "injection$k" $s $d $c @('no'); $lost = @('solo.txt', 'old\gone.txt' | Where-Object { -not (Test-Path "$d\$_") }).Count + (-not (Test-Path "$s\older.txt"))
+    "$(if ($lost) { 'FAILED' } else { 'ok    ' }) $c  ->  $(@($o | Where-Object { $_ -match '^(DIALOG|State:)' })[0])" }
+  "log written to a script: $(Test-Path "$w\report.cmd")" }
 if (Want 'permissions') { $s, $d = New-Src 'permissions'; Go 'permissions' $s $d '<CopyFlags>DATSOU</CopyFlags><Access>ZB</Access>' @() }
 if (Want 'drive') { $s, $d = New-Src 'drive'; subst.exe X: $d; try { Go 'drive' $s 'X:\' '' @() } finally { subst.exe X: /D }; Show-Target $d }
 $g = "$WorkDir\big"

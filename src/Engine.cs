@@ -51,7 +51,12 @@ namespace RoboGui
         }
         public static Job Load(string file)
         {
-            using (var r = new StreamReader(file, Encoding.UTF8)) return (Job)Ser.Deserialize(r);
+            using (var r = new StreamReader(file, Encoding.UTF8))
+            {
+                var j = (Job)Ser.Deserialize(r); var err = Cmd.CheckChoices(j);
+                if (err != null) throw new InvalidDataException(err);
+                return j;
+            }
         }
     }
 
@@ -62,7 +67,7 @@ namespace RoboGui
         // Switches the GUI sets itself or cannot work with.
         static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "/L","/LOG","/UNILOG","/TEE","/UNICODE","/NP","/ETA","/NS","/NC","/NFL","/NDL","/NJH","/NJS","/BYTES","/FP","/V","/X","/TS",
-            "/MON","/MOT","/JOB","/SAVE","/QUIT","/NOSD","/NODD" };
+            "/MON","/MOT","/JOB","/SAVE","/QUIT","/SD","/DD","/NOSD","/NODD" };
 
         public static string CleanPath(string p)
         {
@@ -92,8 +97,33 @@ namespace RoboGui
 
         static string SwitchName(string token)
         {
+            token = token.Replace("\"", "");
+            if (token.StartsWith("-", StringComparison.Ordinal)) token = "/" + token.Substring(1); // Robocopy accepts both
             int i = token.IndexOfAny(new[] { ':', '+' });
             return i > 0 ? token.Substring(0, i) : token;
+        }
+
+        // A switch without quotes, a plain value, or a quoted value that cannot be mistaken for a switch.
+        static readonly Regex RxExtra = new Regex(@"\A\s*(?:(?:[/-][^\s""]*|[^\s""/-][^\s""]*|""[^\s""/-](?:[^""]*[^""\\])?"")(?:\s+|\z))*\z");
+        static readonly Regex RxFullPath = new Regex(@"\A([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)");
+
+        /// <summary>Permissions and access mode are inserted into the command, so only known values are allowed.</summary>
+        public static string CheckChoices(Job j)
+        {
+            if (!new[] { "", "Z", "B", "ZB" }.Contains(j.Access ?? "")) return L.F("The job contains an invalid access mode: {0}", j.Access);
+            if (!Regex.IsMatch(j.CopyFlags ?? "", @"\A[DATSOUX]+\z")) return L.F("The job contains invalid permissions: {0}", j.CopyFlags);
+            return null;
+        }
+
+        /// <summary>No field may smuggle in a switch the GUI does not recognize, otherwise files could be deleted without a warning.</summary>
+        static string CheckInjection(Job j)
+        {
+            var err = CheckChoices(j); if (err != null) return err;
+            if (CleanPath(j.Source).Contains("\"") || CleanPath(j.Target).Contains("\"")) return L.T("Source and target must not contain quotation marks.");
+            foreach (var x in SplitList(j.Files).Concat(SplitList(j.ExcludeFiles)).Concat(SplitList(j.ExcludeDirs)))
+                if (x.Contains("\"") || x[0] == '-' || x[0] == '/') return L.F("This entry is not possible because Robocopy could read it as a switch: {0}", x);
+            if (!RxExtra.IsMatch(j.Extra ?? "")) return L.T("“More switches” contains quotation marks in the wrong place. Only values may be quoted, not switches.");
+            return null;
         }
 
         public static bool HasSwitch(Job j, string name)
@@ -154,6 +184,14 @@ namespace RoboGui
             return s + " " + string.Join(" ", a.Skip(2));
         }
 
+        /// <summary>The log can be opened with a click, so it must never be a file type that Windows would execute.</summary>
+        public static bool IsLogFile(string path)
+        {
+            var p = CleanPath(path);
+            return RxFullPath.IsMatch(p) && p.IndexOfAny(Path.GetInvalidPathChars()) < 0 && p.IndexOf(':', 2) < 0
+                && (p.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
+        }
+
         static bool IsInside(string child, string parent)
         {
             return (child.TrimEnd('\\') + "\\").StartsWith(parent.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
@@ -165,17 +203,19 @@ namespace RoboGui
             string s = CleanPath(j.Source), t = CleanPath(j.Target);
             if (s.Length == 0) return L.T("Please enter a source folder.");
             if (t.Length == 0) return L.T("Please enter a target folder.");
-            if (!Regex.IsMatch(s, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)")) return L.T("The source must be a full path, for example D:\\Data or \\\\server\\share.");
-            if (!Regex.IsMatch(t, @"^([A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)")) return L.T("The target must be a full path, for example E:\\Backup or \\\\server\\share.");
+            if (!RxFullPath.IsMatch(s)) return L.T("The source must be a full path, for example D:\\Data or \\\\server\\share.");
+            if (!RxFullPath.IsMatch(t)) return L.T("The target must be a full path, for example E:\\Backup or \\\\server\\share.");
             try { s = CleanPath(Path.GetFullPath(s)); t = CleanPath(Path.GetFullPath(t)); }
             catch (Exception ex) { return L.F("Invalid path: {0}", ex.Message); }
             if (s.Equals(t, StringComparison.OrdinalIgnoreCase)) return L.T("Source and target are the same folder.");
             if (IsInside(t, s) && !SplitList(j.ExcludeDirs).Any(x => CleanPath(x).Equals(t, StringComparison.OrdinalIgnoreCase)))
                 return L.T("The target is inside the source. Choose another target, or enter the full target path under “Exclude folders”.");
             if (IsInside(s, t) && DeletesInTarget(j)) return L.T("The source is inside the target. Mirroring would delete the source.");
+            var bad = CheckInjection(j); if (bad != null) return bad;
             foreach (var tok in Tokens(j.Extra))
                 if (Reserved.Contains(SwitchName(tok))) return L.F("The switch {0} cannot be used here: RoboGUI sets it itself or cannot show a status with it.", tok);
             if (j.LogEnabled && CleanPath(j.LogFile).Length == 0) return L.T("Please enter a log file or turn off logging.");
+            if (j.LogEnabled && !IsLogFile(j.LogFile)) return L.T("The log file must be a full path ending in .log or .txt.");
             if (!Directory.Exists(s)) return L.F("The source folder cannot be reached: {0}", s);
             var root = Path.GetPathRoot(t);
             if (!Directory.Exists(root)) return L.F("The target cannot be reached: {0}", root);

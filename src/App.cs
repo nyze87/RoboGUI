@@ -21,7 +21,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("RoboGUI")]
 [assembly: AssemblyProduct("RoboGUI")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // never load system libraries from the program folder
 
 namespace RoboGui
 {
@@ -137,7 +138,7 @@ namespace RoboGui
             Btn("Skip").Click += (s, e) => { skipScan = true; if (phase == Phase.Scan) run.Stop(); };
             Btn("Pause").Click += (s, e) => { if (run == null) return; run.TogglePause(); samples.Clear(); etaSmooth = 0; Btn("Pause").Content = L.T(run.Paused ? "Resume" : "Pause"); Btn("Pause").Tag = run.Paused ? "\uE768" : "\uE769"; Tick(); };
             Btn("OpenTarget").Click += (s, e) => Explorer(Cmd.CleanPath(run.Job.Target), false);
-            Btn("OpenLog").Click += (s, e) => { try { Process.Start(new ProcessStartInfo(Cmd.CleanPath(run.Job.LogFile)) { UseShellExecute = true }); } catch (Exception ex) { var _ = Ask(L.T("Cannot open the log"), ex.Message, "OK", null); } };
+            Btn("OpenLog").Click += (s, e) => { if (!Cmd.IsLogFile(run.Job.LogFile)) return; try { Process.Start(new ProcessStartInfo(Cmd.CleanPath(run.Job.LogFile)) { UseShellExecute = true }); } catch (Exception ex) { var _ = Ask(L.T("Cannot open the log"), ex.Message, "OK", null); } };
             Btn("Open").Click += async (s, e) =>
             {
                 var d = new OpenFileDialog { Filter = L.T("Robocopy job|*.rcjob|All files|*.*") };
@@ -172,6 +173,7 @@ namespace RoboGui
 
             Job j = null;
             try { j = Job.Load(jobFile ?? (File.Exists(LastFile) ? LastFile : OldLastFile)); } catch { }
+            if (jobFile != null && IsRestartFile(jobFile)) try { File.Delete(jobFile); } catch { }
             ToForm(j ?? new Job());
         }
 
@@ -266,21 +268,25 @@ namespace RoboGui
             try
             {
                 if (select && !File.Exists(path) && !Directory.Exists(path)) { path = Path.GetDirectoryName(path.TrimEnd('\\')); select = false; }
-                Process.Start("explorer.exe", (select ? "/select," : "") + "\"" + path.TrimEnd('\\') + (path.TrimEnd('\\').EndsWith(":") ? "\\" : "") + "\"");
+                Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), (select ? "/select," : "") + "\"" + path.TrimEnd('\\') + (path.TrimEnd('\\').EndsWith(":") ? "\\" : "") + "\"");
             }
             catch { }
         }
 
+        const string RestartPrefix = "RoboGUI-restart-";
+        static bool IsRestartFile(string f) { f = Path.GetFileName(f); return f.StartsWith(RestartPrefix, StringComparison.Ordinal) && f.EndsWith(".xml", StringComparison.Ordinal); }
+
         void RestartAsAdmin()
         {
             if (Running) { var _ = Ask(L.T("Not possible right now"), L.T("A job is still running. You can restart as administrator afterwards."), "OK", null); return; }
+            var f = Path.Combine(Path.GetTempPath(), RestartPrefix + Guid.NewGuid().ToString("N") + ".xml");
             try
             {
-                var f = Path.Combine(Path.GetTempPath(), "RoboGUI-restart.xml"); FromForm().Save(f);
+                FromForm().Save(f);
                 Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "\"" + f + "\" " + L.Override) { UseShellExecute = true, Verb = "runas" });
                 W.Close();
             }
-            catch (System.ComponentModel.Win32Exception) { } // UAC prompt declined
+            catch (System.ComponentModel.Win32Exception) { try { File.Delete(f); } catch { } } // UAC prompt declined
         }
 
         // ---------- In-window dialog ----------
