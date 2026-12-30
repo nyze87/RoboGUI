@@ -24,6 +24,16 @@
     </Style>
     <Style TargetType="Button" BasedOn="{StaticResource Btn}"/>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="{DynamicResource AccentFill}"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="14"/><Setter Property="Padding" Value="28,10"/></Style>
+    <Style x:Key="HoldBtn" TargetType="Button" BasedOn="{StaticResource Primary}">
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid x:Name="root"><Border Background="{TemplateBinding Background}" CornerRadius="8"/><Border x:Name="over" Background="{DynamicResource Ink}" CornerRadius="8" Opacity="0"/><Border x:Name="fill" CornerRadius="8"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
+            <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" FontWeight="Normal" Margin="0,0,8,0" VerticalAlignment="Center"/><ContentPresenter VerticalAlignment="Center"/></StackPanel></Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="over" Property="Opacity" Value="0.07"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="root" Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="IconBtn" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Padding" Value="10,8"/></Style>
     <Style x:Key="Caption" TargetType="Button"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Focusable" Value="False"/><Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/><Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Width="46" Height="34" Background="Transparent"><TextBlock x:Name="t" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
@@ -216,7 +226,7 @@
               <TextBlock x:Name="StateIcon" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="44" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
             <StackPanel VerticalAlignment="Center">
               <TextBlock x:Name="State" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="24" FontWeight="SemiBold" Text="Nothing started yet" TextTrimming="CharacterEllipsis"/>
-              <TextBlock x:Name="StateSub" Style="{StaticResource M}" Margin="0,4,0,0" MaxHeight="54" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="Choose source and target under “Setup”, then click “Start”."/>
+              <TextBlock x:Name="StateSub" Style="{StaticResource M}" Margin="0,4,0,0" MaxHeight="54" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Text="Choose source and target under “Setup”, then hold down the start button."/>
               <TextBlock x:Name="Amount" Margin="0,10,0,0" FontWeight="SemiBold" FontSize="14" Text=" " TextTrimming="CharacterEllipsis"/>
               <TextBlock x:Name="Eta" Margin="0,3,0,0" Text=" "/>
               <StackPanel x:Name="FilePanel" Margin="0,10,0,0" Visibility="Collapsed"><DockPanel><TextBlock x:Name="FilePct" DockPanel.Dock="Right" Style="{StaticResource M}" FontSize="12" Margin="12,0,0,0"/><TextBlock x:Name="FileName" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource Muted}"/></DockPanel><ProgressBar x:Name="FileBar" Height="4" Margin="0,6,0,0"/></StackPanel>
@@ -261,7 +271,7 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button x:Name="Skip" Tag="&#xE893;" Content="Skip counting" Visibility="Collapsed" Margin="0,0,8,0" Padding="18,10"/><Button x:Name="Pause" Tag="&#xE769;" Content="Pause" Visibility="Collapsed" Margin="0,0,8,0" Padding="18,10"/><Button x:Name="Stop" Tag="&#xE71A;" Content="Stop" Visibility="Collapsed" Padding="18,10"/>
-            <Button x:Name="DryRun" Tag="&#xE7B3;" Content="Dry run" ToolTip="Shows what would happen without changing anything (/L)" Margin="0,0,8,0" Padding="18,10"/><Button x:Name="Start" Tag="&#xE768;" Content="Start" Style="{StaticResource Primary}"/>
+            <Button x:Name="DryRun" Tag="&#xE7B3;" Content="Dry run" ToolTip="Shows what would happen without changing anything (/L)" Margin="0,0,8,0" Padding="18,10"/><Button x:Name="Start" Tag="&#xE768;" Content="Hold to start" ToolTip="Hold down the mouse button, Space or Enter until the button is filled" Style="{StaticResource HoldBtn}"/>
           </StackPanel>
           <StackPanel x:Name="PresetRow" Orientation="Horizontal" VerticalAlignment="Center"><ComboBox x:Name="Preset" Width="240"/><Button x:Name="Open" Tag="&#xE8E5;" Content="Open" ToolTip="Open a saved job" Margin="8,0,0,0"/><Button x:Name="Save" Tag="&#xE74E;" Content="Save" ToolTip="Save the job with all settings" Margin="8,0,0,0"/></StackPanel>
         </DockPanel>

@@ -21,7 +21,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("RoboGUI")]
 [assembly: AssemblyProduct("RoboGUI")]
-[assembly: AssemblyVersion("1.1.2.0")]
+[assembly: AssemblyVersion("1.1.3.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // never load system libraries from the program folder
 
 namespace RoboGui
@@ -128,7 +128,8 @@ namespace RoboGui
             Drop("Source"); Drop("Target");
             Btn("CopyCmd").Click += (s, e) => Clip(Box("CmdText").Text, Btn("CopyCmd"));
             Btn("CopyReport").Click += (s, e) => Clip(Report(), Btn("CopyReport"));
-            Btn("Start").Click += async (s, e) => await Begin(false);
+            Btn("Start").Click += async (s, e) => await Begin(false); // raised by HoldToConfirm, never by a plain click
+            new HoldToConfirm(W, Btn("Start"), 1.5);
             Btn("DryRun").Click += async (s, e) => await Begin(true);
             Btn("Stop").Click += async (s, e) =>
             {
@@ -664,5 +665,64 @@ namespace RoboGui
             if (d.Show(owner) != 0) return null;
             IShellItem r; d.GetResult(out r); string s; r.GetDisplayName(0x80058000, out s); return s;
         }
+    }
+
+    /// <summary>The button only reacts when mouse button, Space or Enter is held until it is filled. Letting go earlier does nothing.</summary>
+    public class HoldToConfirm
+    {
+        readonly Button b; readonly double seconds;
+        readonly GradientStop a = new GradientStop(Color.FromArgb(105, 0, 0, 0), 0), z = new GradientStop(Colors.Transparent, 0);
+        bool holding; int attempt; Key key = Key.None, swallow = Key.None;
+
+        public HoldToConfirm(Window w, Button button, double holdSeconds)
+        {
+            b = button; seconds = holdSeconds;
+            Stylus.SetIsPressAndHoldEnabled(b, false); // touch: hold instead of right-click
+            var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) }; brush.GradientStops.Add(a); brush.GradientStops.Add(z);
+            b.Loaded += (s, e) => { b.ApplyTemplate(); ((Border)b.Template.FindName("fill", b)).Background = brush; };
+
+            b.PreviewMouseLeftButtonDown += (s, e) => { e.Handled = true; if (holding) return; b.Focus(); if (b.CaptureMouse()) Begin(Key.None); };
+            b.PreviewMouseLeftButtonUp += (s, e) => { e.Handled = true; if (key == Key.None) Cancel(); };
+            b.PreviewMouseMove += (s, e) => { if (holding && key == Key.None && !new Rect(b.RenderSize).Contains(e.GetPosition(b))) Cancel(); };
+            b.LostMouseCapture += (s, e) => { if (key == Key.None) Cancel(); };
+            b.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape && holding) { e.Handled = true; Cancel(); }
+                if (e.Key != Key.Space && e.Key != Key.Enter) return;
+                e.Handled = true; if (!e.IsRepeat && !holding) Begin(e.Key);
+            };
+            b.PreviewKeyUp += (s, e) => { if (e.Key != Key.Space && e.Key != Key.Enter) return; e.Handled = true; if (e.Key == key) Cancel(); };
+            b.LostKeyboardFocus += (s, e) => Cancel();
+            b.IsEnabledChanged += (s, e) => { if (!b.IsEnabled) Cancel(); };
+
+            // The key is still down when the job starts. Its repeats must not press a button in the dialog that follows.
+            w.PreviewKeyDown += (s, e) => { if (swallow == Key.None || e.Key != swallow) return; if (e.IsRepeat) e.Handled = true; else swallow = Key.None; };
+            w.PreviewKeyUp += (s, e) => { if (swallow != Key.None && e.Key == swallow) { swallow = Key.None; e.Handled = true; } };
+        }
+
+        void Begin(Key k)
+        {
+            holding = true; key = k; int n = ++attempt;
+            var t = Fill(1, seconds); t.Completed += (s, e) => { if (holding && n == attempt) Confirm(); };
+            a.BeginAnimation(GradientStop.OffsetProperty, t); z.BeginAnimation(GradientStop.OffsetProperty, Fill(1, seconds));
+        }
+
+        void Confirm()
+        {
+            bool down = key == Key.None ? Mouse.LeftButton == MouseButtonState.Pressed : Keyboard.IsKeyDown(key);
+            if (down) swallow = key;
+            Cancel();
+            if (down) b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b));
+        }
+
+        void Cancel()
+        {
+            if (!holding) return;
+            holding = false; key = Key.None; attempt++;
+            a.BeginAnimation(GradientStop.OffsetProperty, Fill(0, 0.2)); z.BeginAnimation(GradientStop.OffsetProperty, Fill(0, 0.2));
+            if (b.IsMouseCaptured) b.ReleaseMouseCapture();
+        }
+
+        static DoubleAnimation Fill(double to, double sec) { return new DoubleAnimation(to, TimeSpan.FromSeconds(sec)); }
     }
 }

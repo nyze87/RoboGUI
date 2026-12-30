@@ -31,6 +31,7 @@ Robocopy ships with Windows and is fast and reliable, but it has dozens of switc
 | **Copy, mirror, move** | Each mode explains in plain words what happens to your files |
 | **Live status** | Percentage, speed curve, remaining time, current file, and counters for copied, skipped, deleted and failed files |
 | **Clear errors** | Failed files are listed with the reason |
+| **Hold to start** | An accidental click never starts a job: keep the mouse button, Space or Enter pressed for 1.5 seconds |
 | **Dry run** | See what would happen without changing anything |
 | **Pause and stop** | Interrupt a running job and start it again later |
 | **Presets and jobs** | Start from a preset, or save your own setup as a file |
@@ -60,7 +61,7 @@ Robocopy ships with Windows and is fast and reliable, but it has dozens of switc
 
 1. Download `RoboGUI.exe` from the [latest release](https://github.com/nyze87/RoboGUI/releases/latest). It is a single file, there is nothing to install.
 2. Choose source and target, then pick **Copy**, **Mirror** or **Move**.
-3. Click **Dry run** to check first, or **Start** to begin.
+3. Click **Dry run** to check first, or hold down the **Hold to start** button until it is filled.
 
 The file is not signed, so Windows may show a warning on first start.
 
@@ -77,7 +78,7 @@ The file is not signed, so Windows may show a warning on first start.
 - Under "More switches", only values may be quoted, for example `/XD "My Folder"`.
 - Log files must end in `.log` or `.txt`, so opening the log can never start a program.
 
-**Not tested yet:** network shares and NAS, running as administrator, Windows Server, English Windows. Please do a dry run there first.
+**Not tested yet:** English Windows. Please do a dry run there first.
 
 ## Good to know
 
