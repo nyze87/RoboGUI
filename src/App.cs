@@ -21,7 +21,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("RoboGUI")]
 [assembly: AssemblyProduct("RoboGUI")]
-[assembly: AssemblyVersion("1.1.3.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)] // never load system libraries from the program folder
 
 namespace RoboGui
@@ -31,6 +31,10 @@ namespace RoboGui
         [STAThread]
         public static int Main(string[] args)
         {
+            // Started by the Windows Task Scheduler: no window, no questions.
+            var task = args.FirstOrDefault(a => a.StartsWith(Scheduler.Switch, StringComparison.Ordinal));
+            if (task != null) return Unattended.Execute(task.Substring(Scheduler.Switch.Length));
+
             var app = new Application();
             app.DispatcherUnhandledException += (s, e) =>
             {
@@ -90,7 +94,7 @@ namespace RoboGui
         public Ui(string jobFile)
         {
             using (var s = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml"), Encoding.UTF8)) W = (Window)XamlReader.Parse(L.Xaml(s.ReadToEnd()));
-            ApplyTheme();
+            ApplyTheme(); F<Image>("Logo").Source = System.Windows.Media.Imaging.BitmapFrame.Create(Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.png"), System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
             F<Border>("ChartHost").Child = chart; chart.Ui = this;
             F<Border>("RingHost").Child = ring; ring.SetResourceReference(Ring.TrackProperty, "TrackBg"); ring.Foreground = B("Accent");
             Btn("WinMin").Click += (s, e) => W.WindowState = WindowState.Minimized;
@@ -107,14 +111,16 @@ namespace RoboGui
             Fill("Preset", "Choose a preset…", 0, "Default", 1, "Backup without deleting", 2, "Move to a new NAS", 3, "Many small files", 4, "Large files (VMs, backups)", 5);
             F<ComboBox>("Preset").SelectedIndex = 0;
 
-            foreach (var n in new[] { "Source", "Target", "Files", "ExcludeFiles", "ExcludeDirs", "MaxAgeDays", "Retries", "Wait", "Extra", "LogFile" }) Box(n).TextChanged += (s, e) => Changed();
-            foreach (var n in new[] { "Subdirs", "EmptyDirs", "SkipOlder", "SkipJunctions", "DirTimes", "Unbuffered", "FatTimes", "Compress", "Prescan", "LogEnabled", "LogAppend" }) { Chk(n).Checked += (s, e) => Changed(); Chk(n).Unchecked += (s, e) => Changed(); }
+            foreach (var n in new[] { "Source", "Target", "Files", "ExcludeFiles", "ExcludeDirs", "MaxAgeDays", "Retries", "Wait", "Extra", "LogFile", "BrakePercent" }) Box(n).TextChanged += (s, e) => Changed();
+            foreach (var n in new[] { "Subdirs", "EmptyDirs", "SkipOlder", "SkipJunctions", "DirTimes", "Unbuffered", "FatTimes", "Compress", "Prescan", "LogEnabled", "LogAppend", "Brake" }) { Chk(n).Checked += (s, e) => Changed(); Chk(n).Unchecked += (s, e) => Changed(); }
             foreach (var n in new[] { "ModeCopy", "ModeMirror", "ModeMove" }) F<RadioButton>(n).Checked += (s, e) => Changed();
             foreach (var n in new[] { "Threads", "CopyFlags", "Access" }) F<ComboBox>(n).SelectionChanged += (s, e) => Changed();
             F<ComboBox>("Preset").SelectionChanged += (s, e) => { var v = (int)(Sel("Preset") ?? 0); if (v > 0) ApplyPreset(v); };
 
-            F<RadioButton>("TabSetup").Checked += (s, e) => Page(false);
-            F<RadioButton>("TabStatus").Checked += (s, e) => Page(true);
+            F<RadioButton>("TabSetup").Checked += (s, e) => Page("SetupPage");
+            F<RadioButton>("TabStatus").Checked += (s, e) => Page("StatusPage");
+            F<RadioButton>("TabHistory").Checked += (s, e) => Page("HistoryPage"); F<RadioButton>("TabSchedule").Checked += (s, e) => Page("SchedulePage");
+            InitPages();
             Filter("FCopied", Kind.Copied); Filter("FSkipped", Kind.Skipped); Filter("FExtra", Kind.Extra); Filter("FFolder", Kind.Folder); Filter("FError", Kind.Error);
             F<RadioButton>("FRaw").Checked += (s, e) => { raw = true; RefreshList(true); };
 
@@ -129,7 +135,8 @@ namespace RoboGui
             Btn("CopyCmd").Click += (s, e) => Clip(Box("CmdText").Text, Btn("CopyCmd"));
             Btn("CopyReport").Click += (s, e) => Clip(Report(), Btn("CopyReport"));
             Btn("Start").Click += async (s, e) => await Begin(false); // raised by HoldToConfirm, never by a plain click
-            new HoldToConfirm(W, Btn("Start"), 1.5);
+            new HoldToConfirm(W, Btn("Start"), HoldSeconds);
+            Btn("DlgHold").Click += (s, e) => CloseDlg(true); new HoldToConfirm(W, Btn("DlgHold"), HoldSeconds);
             Btn("DryRun").Click += async (s, e) => await Begin(true);
             Btn("Stop").Click += async (s, e) =>
             {
@@ -139,7 +146,7 @@ namespace RoboGui
             Btn("Skip").Click += (s, e) => { skipScan = true; if (phase == Phase.Scan) run.Stop(); };
             Btn("Pause").Click += (s, e) => { if (run == null) return; run.TogglePause(); samples.Clear(); etaSmooth = 0; Btn("Pause").Content = L.T(run.Paused ? "Resume" : "Pause"); Btn("Pause").Tag = run.Paused ? "\uE768" : "\uE769"; Tick(); };
             Btn("OpenTarget").Click += (s, e) => Explorer(Cmd.CleanPath(run.Job.Target), false);
-            Btn("OpenLog").Click += (s, e) => { if (!Cmd.IsLogFile(run.Job.LogFile)) return; try { Process.Start(new ProcessStartInfo(Cmd.CleanPath(run.Job.LogFile)) { UseShellExecute = true }); } catch (Exception ex) { var _ = Ask(L.T("Cannot open the log"), ex.Message, "OK", null); } };
+            Btn("OpenLog").Click += (s, e) => OpenLogFile(run.Job.LogFile);
             Btn("Open").Click += async (s, e) =>
             {
                 var d = new OpenFileDialog { Filter = L.T("Robocopy job|*.rcjob|All files|*.*") };
@@ -167,6 +174,7 @@ namespace RoboGui
                 {
                     if (MessageBox.Show(W, L.T("Files are still being copied. Closing will stop Robocopy.\n\nClose anyway?"), "RoboGUI", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { e.Cancel = true; return; }
                     userStop = true; run.Stop();
+                    if (record != null) { History.End(record, run, run.ListOnly && !dry ? Result.NotStarted : Result.Stopped, run.ListOnly ? L.T("Nothing was changed.") : null); record = null; } // the program may be gone before Finish runs
                 }
                 SaveLast();
             };
@@ -199,7 +207,8 @@ namespace RoboGui
                 Threads = (int)(Sel("Threads") ?? 8), Retries = Int(Box("Retries").Text, 3, 1000000), Wait = Int(Box("Wait").Text, 10, 86400),
                 CopyFlags = (string)(Sel("CopyFlags") ?? "DAT"), Access = (string)(Sel("Access") ?? ""),
                 DirTimes = Chk("DirTimes").IsChecked == true, Unbuffered = Chk("Unbuffered").IsChecked == true, FatTimes = Chk("FatTimes").IsChecked == true, Compress = Chk("Compress").IsChecked == true,
-                Extra = Box("Extra").Text, Prescan = Chk("Prescan").IsChecked == true, LogEnabled = Chk("LogEnabled").IsChecked == true, LogAppend = Chk("LogAppend").IsChecked == true, LogFile = Box("LogFile").Text
+                Extra = Box("Extra").Text, Prescan = Chk("Prescan").IsChecked == true, LogEnabled = Chk("LogEnabled").IsChecked == true, LogAppend = Chk("LogAppend").IsChecked == true, LogFile = Box("LogFile").Text,
+                Brake = Chk("Brake").IsChecked == true, BrakePercent = Math.Max(1, Int(Box("BrakePercent").Text, 25, 99))
             };
         }
 
@@ -212,7 +221,7 @@ namespace RoboGui
             Box("Files").Text = j.Files; Box("ExcludeFiles").Text = j.ExcludeFiles; Box("ExcludeDirs").Text = j.ExcludeDirs; Box("MaxAgeDays").Text = j.MaxAgeDays.ToString();
             Pick("Threads", j.Threads); Box("Retries").Text = j.Retries.ToString(); Box("Wait").Text = j.Wait.ToString(); Pick("CopyFlags", j.CopyFlags); Pick("Access", j.Access ?? "");
             Chk("DirTimes").IsChecked = j.DirTimes; Chk("Unbuffered").IsChecked = j.Unbuffered; Chk("FatTimes").IsChecked = j.FatTimes; Chk("Compress").IsChecked = j.Compress;
-            Box("Extra").Text = j.Extra; Chk("Prescan").IsChecked = j.Prescan; Chk("LogEnabled").IsChecked = j.LogEnabled; Chk("LogAppend").IsChecked = j.LogAppend; Box("LogFile").Text = j.LogFile;
+            Box("Extra").Text = j.Extra; Chk("Prescan").IsChecked = j.Prescan; Chk("LogEnabled").IsChecked = j.LogEnabled; Chk("LogAppend").IsChecked = j.LogAppend; Box("LogFile").Text = j.LogFile; Chk("Brake").IsChecked = j.Brake; Box("BrakePercent").Text = j.BrakePercent.ToString();
             loading = false; Changed();
         }
 
@@ -223,6 +232,7 @@ namespace RoboGui
             bool mirror = j.Mode == CopyMode.Mirror;
             Chk("Subdirs").IsEnabled = !mirror; Chk("EmptyDirs").IsEnabled = j.Mode == CopyMode.Copy && j.Subdirs;
             Chk("Prescan").IsEnabled = !Cmd.DeletesInTarget(j) && !Cmd.DeletesInSource(j);
+            F<DockPanel>("BrakeRow").IsEnabled = Cmd.DeletesInTarget(j); Box("BrakePercent").IsEnabled = j.Brake;
             Box("LogFile").IsEnabled = Chk("LogAppend").IsEnabled = j.LogEnabled;
             Box("CmdText").Text = Cmd.CleanPath(j.Source).Length == 0 || Cmd.CleanPath(j.Target).Length == 0 ? L.T("The finished command appears here once source and target are set.") : Cmd.Display(j);
             Btn("CopyCmd").IsEnabled = Cmd.CleanPath(j.Source).Length > 0 && Cmd.CleanPath(j.Target).Length > 0;
@@ -232,7 +242,7 @@ namespace RoboGui
         void ApplyPreset(int v)
         {
             var old = FromForm();
-            var j = new Job { Source = old.Source, Target = old.Target, LogEnabled = old.LogEnabled, LogFile = old.LogFile, LogAppend = old.LogAppend };
+            var j = new Job { Source = old.Source, Target = old.Target, LogEnabled = old.LogEnabled, LogFile = old.LogFile, LogAppend = old.LogAppend, Brake = old.Brake, BrakePercent = old.BrakePercent };
             if (v == 2) { j.CopyFlags = "DATSOU"; j.Threads = 16; }
             if (v == 3) { j.CopyFlags = "DATSOU"; j.Threads = 4; j.FatTimes = true; j.Access = "ZB"; j.ExcludeDirs = "$RECYCLE.BIN; System Volume Information"; }
             if (v == 4) j.Threads = 32;
@@ -293,10 +303,10 @@ namespace RoboGui
         // ---------- In-window dialog ----------
         TaskCompletionSource<bool> dlg;
         public bool DialogOpen { get { return dlg != null; } }
-        Task<bool> Ask(string title, string text, string ok, string cancel)
+        Task<bool> Ask(string title, string text, string ok, string cancel, bool hold = false)
         {
             if (dlg != null) CloseDlg(false);
-            Txt("DlgTitle").Text = title; Txt("DlgText").Text = text; Btn("DlgOk").Content = ok; Btn("DlgCancel").Content = cancel ?? ""; Show(Btn("DlgCancel"), cancel != null);
+            Txt("DlgTitle").Text = title; Txt("DlgText").Text = text; Btn("DlgOk").Content = ok; Btn("DlgCancel").Content = cancel ?? ""; Show(Btn("DlgCancel"), cancel != null); Show(Btn("DlgOk"), !hold); Show(Btn("DlgHold"), hold);
             Show(F<Border>("Overlay"), true);
             dlg = new TaskCompletionSource<bool>();
             W.Dispatcher.BeginInvoke(new Action(() => Btn(cancel != null ? "DlgCancel" : "DlgOk").Focus()), DispatcherPriority.Input);
@@ -305,7 +315,9 @@ namespace RoboGui
         public void CloseDlg(bool r) { if (dlg == null) return; var d = dlg; dlg = null; Show(F<Border>("Overlay"), false); d.TrySetResult(r); }
 
         // ---------- Run flow ----------
-        bool busy;
+        const double HoldSeconds = 1;
+        bool busy, dry, braked;
+        HistoryEntry record;     // history entry of the current run
         public async Task Begin(bool listOnly)
         {
             if (busy || Running) return;
@@ -317,6 +329,7 @@ namespace RoboGui
                 var err = await Task.Run(() => Cmd.Validate(job));
                 if (err != null) { await Ask(L.T("Cannot start like this"), err, "OK", null); return; }
                 SaveLast();
+                dry = listOnly; braked = false; record = await Task.Run(() => History.Begin(job, listOnly, null));
                 plan = null; userStop = skipScan = false; samples.Clear(); chart.Clear(); etaSmooth = lastChart = 0; shownVersion = -1; Btn("Pause").Content = L.T("Pause"); Btn("Pause").Tag = "\uE769"; ring.Value = 0;
                 started = DateTime.Now; clock.Restart();
                 F<RadioButton>("TabStatus").IsChecked = true; F<RadioButton>("FCopied").IsChecked = true;
@@ -336,7 +349,8 @@ namespace RoboGui
                         {
                             Tick();
                             timer.Stop(); clock.Stop();
-                            if (!await Ask(q.Item1, q.Item2, q.Item3, L.T("Do not start"))) { run.Stop(); userStop = true; Finish(); return; }
+                            bool brake = Brake.Hit(job, plan);
+                            if (!await Ask(q.Item1, q.Item2, q.Item3, L.T("Do not start"), brake)) { braked = brake; run.Stop(); userStop = true; Finish(); return; }
                             timer.Start();
                         }
                     }
@@ -355,6 +369,7 @@ namespace RoboGui
             {
                 title = L.T("Files in the target will be deleted"); ok = L.T("Delete and start");
                 t.Add(L.F("These items exist only in the target and will be permanently deleted: {0} ({1}) and {2}.\n\nTarget: {3}", Fmt.N(p.Extra, "file", "files"), Fmt.Bytes(p.ExtraBytes), Fmt.N(p.ExtraDirs, "folder", "folders"), Cmd.CleanPath(job.Target)));
+                if (Brake.Hit(job, p)) { title = L.T("Deletion brake: unusually many files would be deleted"); t.Insert(0, Brake.Text(job, p)); }
                 if (p.Copied + p.Skipped == 0) t.Add(L.T("Warning: not a single file was found in the source. Check that the source folder is correct."));
             }
             if (delS)
@@ -406,19 +421,24 @@ namespace RoboGui
             Tiles(t, run.P.Errors.Values.Count(e => !e.Resolved)); Buttons(); RefreshList(true);
             W.TaskbarItemInfo.ProgressState = level == 2 ? TaskbarItemProgressState.Error : TaskbarItemProgressState.None; if (level == 2) W.TaskbarItemInfo.ProgressValue = 1;
             if (!W.IsActive) Flash();
+            if (record != null) { var r = record; record = null; History.End(r, run, braked ? Result.Brake : userStop && run.ListOnly && !dry ? Result.NotStarted : (Result?)null, (braked ? Brake.Text(run.Job, t) + " " : "") + text); }
         }
 
-        void Page(bool status)
+        string page = "SetupPage";
+        void Page(string name)
         {
-            Show(F<Grid>("StatusPage"), status); Show(F<ScrollViewer>("SetupPage"), !status); Show(F<DockPanel>("CmdRow"), !status); Show(F<StackPanel>("PresetRow"), !status);
-            if (status) RefreshList(true);
-            (status ? (UIElement)F<Grid>("StatusPage") : F<ScrollViewer>("SetupPage")).BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+            page = name; bool setup = name == "SetupPage";
+            foreach (var n in new[] { "SetupPage", "StatusPage", "HistoryPage", "SchedulePage" }) Show(F<UIElement>(n), n == name);
+            Show(F<DockPanel>("CmdRow"), setup); Show(F<StackPanel>("PresetRow"), setup);
+            if (name == "StatusPage") RefreshList(true);
+            Buttons(); OpenPage();
+            F<UIElement>(name).BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
         }
 
         void Buttons()
         {
-            bool r = Running;
-            Show(Btn("Start"), !r); Show(Btn("DryRun"), !r); Show(Btn("Stop"), r); Show(Btn("Pause"), phase == Phase.Copy);
+            bool r = Running, job = page == "SetupPage" || page == "StatusPage";
+            Show(Btn("Start"), !r && job); Show(Btn("DryRun"), !r && job); Btn("HistLoad").IsEnabled = Btn("SchedLoad").IsEnabled = !r; Show(Btn("Stop"), r); Show(Btn("Pause"), phase == Phase.Copy);
             Show(Btn("Skip"), phase == Phase.Scan && !Cmd.DeletesInTarget(run.Job) && !Cmd.DeletesInSource(run.Job));
             F<ScrollViewer>("SetupPage").IsEnabled = !r; F<StackPanel>("PresetRow").IsEnabled = !r;
         }

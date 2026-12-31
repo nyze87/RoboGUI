@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="RoboGUI" Width="1220" Height="900" MinWidth="980" MinHeight="640"
+        Title="RoboGUI" Width="1220" Height="900" MinWidth="1060" MinHeight="640"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Page}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
   <WindowChrome.WindowChrome><WindowChrome CaptionHeight="52" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False"/></WindowChrome.WindowChrome>
@@ -143,9 +143,9 @@
 
     <!-- Title bar -->
     <Grid>
-      <StackPanel Orientation="Horizontal" Margin="20,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"><Border Width="26" Height="26" CornerRadius="7" Background="{DynamicResource AccentFill}"><TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="RoboGUI" FontSize="14" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
-      <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource Raised}" CornerRadius="10" Padding="3"><StackPanel Orientation="Horizontal">
-        <RadioButton x:Name="TabSetup" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Tab}" GroupName="page" IsChecked="True" Content="Setup" Margin="0" MinWidth="100"/><RadioButton x:Name="TabStatus" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Tab}" GroupName="page" Content="Status" Margin="0" MinWidth="100"/></StackPanel></Border>
+      <StackPanel Orientation="Horizontal" Margin="20,0" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"><Image x:Name="Logo" Width="26" Height="26" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Text="RoboGUI" FontSize="14" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+      <Border HorizontalAlignment="Left" Margin="140,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Raised}" CornerRadius="10" Padding="3"><StackPanel Orientation="Horizontal">
+        <RadioButton x:Name="TabSetup" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Tab}" GroupName="page" IsChecked="True" Content="Setup" Margin="0" MinWidth="88"/><RadioButton x:Name="TabStatus" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Tab}" GroupName="page" Content="Status" Margin="0" MinWidth="88"/><RadioButton x:Name="TabHistory" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Tab}" GroupName="page" Content="History" Margin="0" MinWidth="88"/><RadioButton x:Name="TabSchedule" WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Tab}" GroupName="page" Content="Schedule" Margin="0" MinWidth="88"/></StackPanel></Border>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <TextBlock x:Name="AdminText" Style="{StaticResource M}" TextWrapping="NoWrap" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
         <Button x:Name="AdminBtn" WindowChrome.IsHitTestVisibleInChrome="True" Tag="&#xEA18;" Content="Run as administrator" ToolTip="Restarts the program with administrator rights. Your settings are kept." Padding="11,5" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -210,6 +210,7 @@
           <Border Style="{StaticResource Box}" Margin="0,12,0,4"><StackPanel>
               <StackPanel Orientation="Horizontal" Margin="0,0,0,10"><TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Process and log" FontSize="15" FontWeight="SemiBold"/></StackPanel>
               <CheckBox x:Name="Prescan"><TextBlock Text="Count first, so progress and remaining time are accurate (always on for mirror and move)"/></CheckBox>
+              <DockPanel x:Name="BrakeRow" ToolTip="Protects against mirroring an empty or wrong source folder. Applies to every job that deletes files in the target."><CheckBox x:Name="Brake" DockPanel.Dock="Right" AutomationProperties.Name="Deletion brake"/><StackPanel Orientation="Horizontal"><TextBlock Text="Deletion brake: stop if more than" VerticalAlignment="Center"/><TextBox x:Name="BrakePercent" Width="48" MaxLength="2" Margin="10,-2"/><TextBlock Text="% of the files in the target would be deleted" VerticalAlignment="Center"/></StackPanel></DockPanel>
               <CheckBox x:Name="LogEnabled" Content="Write a log file"/>
               <DockPanel Margin="0,6,0,0"><CheckBox x:Name="LogAppend" Content="Append" DockPanel.Dock="Right" Margin="16,0,0,0" ToolTip="Off: the file is overwritten on every run."/><Button x:Name="BrowseLog" Style="{StaticResource IconBtn}" Content="&#xE838;" DockPanel.Dock="Right" Margin="6,0,0,0" ToolTip="Select log file"/><TextBox x:Name="LogFile" Tag="Path of the log file"/></DockPanel>
           </StackPanel></Border>
@@ -265,6 +266,53 @@
           </Grid></DockPanel></Border>
       </Grid>
 
+      <!-- History -->
+      <Grid x:Name="HistoryPage" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border Style="{StaticResource Box}" Padding="14,14,14,12"><DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="6,0,0,8"><Button x:Name="HistClear" DockPanel.Dock="Right" Tag="&#xE74D;" Content="Clear history"/><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="All runs" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/></StackPanel></DockPanel>
+          <Grid><ListView x:Name="HistList" SelectionMode="Single" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListView.View><GridView>
+              <GridViewColumn Header="Start" Width="126" DisplayMemberBinding="{Binding When}"/>
+              <GridViewColumn Header="Result" Width="176"><GridViewColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center"><Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Fill" Value="{DynamicResource Accent}"/><Style.Triggers><DataTrigger Binding="{Binding Level}" Value="Good"><Setter Property="Fill" Value="{DynamicResource Good}"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="Warn"><Setter Property="Fill" Value="{DynamicResource Warn}"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="Bad"><Setter Property="Fill" Value="{DynamicResource Bad}"/></DataTrigger></Style.Triggers></Style></Ellipse.Style></Ellipse><TextBlock Text="{Binding ResultText}"/></StackPanel></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+              <GridViewColumn Header="Mode" Width="96" DisplayMemberBinding="{Binding ModeText}"/>
+              <GridViewColumn Header="Source and target" Width="330"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Route}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Route}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+              <GridViewColumn Header="Copied" Width="76" DisplayMemberBinding="{Binding CopiedText}"/>
+              <GridViewColumn Header="Deleted" Width="76" DisplayMemberBinding="{Binding DeletedText}"/>
+              <GridViewColumn Header="Errors" Width="60" DisplayMemberBinding="{Binding ErrorText}"/>
+              <GridViewColumn Header="Duration" Width="70" DisplayMemberBinding="{Binding Duration}"/>
+              <GridViewColumn Header="Started by" Width="180"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Origin}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Origin}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+            </GridView></ListView.View></ListView>
+            <TextBlock x:Name="HistEmpty" Style="{StaticResource M}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Every run appears here, including scheduled ones."/></Grid></DockPanel></Border>
+        <Border x:Name="HistDetail" Grid.Row="1" Style="{StaticResource Box}" Margin="0,12,0,0" Visibility="Collapsed"><DockPanel>
+          <StackPanel DockPanel.Dock="Right" Margin="20,0,0,0" VerticalAlignment="Top"><Button x:Name="HistLoad" Tag="&#xE72C;" Content="Use these settings" ToolTip="Opens the job under “Setup”. Nothing is started."/><Button x:Name="HistLog" Tag="&#xE8A5;" Content="Open log" Margin="0,8,0,0"/></StackPanel>
+          <StackPanel><TextBlock x:Name="HistTitle" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="HistText" Margin="0,6,0,0" TextWrapping="Wrap"/>
+            <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="HistErrors" Style="{StaticResource M}" Margin="0,6,0,0" FontSize="12"/></ScrollViewer></StackPanel></DockPanel></Border>
+      </Grid>
+
+      <!-- Schedule -->
+      <Grid x:Name="SchedulePage" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <Border Style="{StaticResource Box}"><StackPanel>
+          <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE787;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Schedule the job from “Setup”" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/></StackPanel>
+          <TextBlock x:Name="SchedJob" Margin="0,10,0,0" TextWrapping="Wrap"/>
+          <DockPanel Margin="0,12,0,0"><Button x:Name="SchedCreate" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Create schedule" Margin="16,0,0,0"/>
+            <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBox x:Name="SchedName" Width="280" MaxLength="80" Tag="for example Evening backup"/>
+            <TextBlock Text="at" VerticalAlignment="Center" Margin="14,0,8,0"/><TextBox x:Name="SchedTime" HorizontalAlignment="Left" Width="70" Text="20:00" ToolTip="24-hour time, for example 20:00"/></DockPanel>
+          <WrapPanel Margin="0,12,0,0"><CheckBox x:Name="Day0" Content="Mon" IsChecked="True" Margin="0,0,22,0"/><CheckBox x:Name="Day1" Content="Tue" IsChecked="True" Margin="0,0,22,0"/><CheckBox x:Name="Day2" Content="Wed" IsChecked="True" Margin="0,0,22,0"/><CheckBox x:Name="Day3" Content="Thu" IsChecked="True" Margin="0,0,22,0"/><CheckBox x:Name="Day4" Content="Fri" IsChecked="True" Margin="0,0,22,0"/><CheckBox x:Name="Day5" Content="Sat" IsChecked="True" Margin="0,0,22,0"/><CheckBox x:Name="Day6" Content="Sun" IsChecked="True" Margin="0,0,22,0"/></WrapPanel>
+          <TextBlock Style="{StaticResource M}" Margin="0,12,0,0" Text="Runs in the background while you are signed in to Windows. A missed run is made up as soon as possible. The deletion brake stops a scheduled run without asking. The result appears under “History”."/>
+        </StackPanel></Border>
+        <Border Grid.Row="1" Style="{StaticResource Box}" Margin="0,12,0,0" Padding="14,14,14,12"><DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="6,0,0,8"><StackPanel x:Name="SchedButtons" DockPanel.Dock="Right" Orientation="Horizontal"><Button x:Name="SchedRun" Tag="&#xE768;" Content="Run now"/><Button x:Name="SchedPause" Tag="&#xE769;" Content="Pause" Margin="8,0,0,0"/><Button x:Name="SchedLoad" Tag="&#xE70F;" Content="Edit" ToolTip="Opens the job under “Setup”. Save it again under the same name to replace the schedule." Margin="8,0,0,0"/><Button x:Name="SchedDelete" Tag="&#xE74D;" Content="Delete" Margin="8,0,0,0"/></StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE823;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Scheduled jobs" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/></StackPanel></DockPanel>
+          <Grid><ListView x:Name="SchedList" SelectionMode="Single" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Row}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListView.View><GridView>
+              <GridViewColumn Header="Name" Width="190"><GridViewColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Margin="0,1,8,0" VerticalAlignment="Center"><Ellipse.Style><Style TargetType="Ellipse"><Setter Property="Fill" Value="{DynamicResource Accent}"/><Style.Triggers><DataTrigger Binding="{Binding Level}" Value="Good"><Setter Property="Fill" Value="{DynamicResource Good}"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="Warn"><Setter Property="Fill" Value="{DynamicResource Warn}"/></DataTrigger><DataTrigger Binding="{Binding Level}" Value="Bad"><Setter Property="Fill" Value="{DynamicResource Bad}"/></DataTrigger></Style.Triggers></Style></Ellipse.Style></Ellipse><TextBlock Text="{Binding Title}"/></StackPanel></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+              <GridViewColumn Header="When" Width="200"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding When}" TextTrimming="CharacterEllipsis" ToolTip="{Binding When}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+              <GridViewColumn Header="Job" Width="330"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Route}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Route}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+              <GridViewColumn Header="Next run" Width="150"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding NextText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding NextText}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+              <GridViewColumn Header="Last run" Width="260"><GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding LastText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding LastText}"/></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+            </GridView></ListView.View></ListView>
+            <TextBlock x:Name="SchedEmpty" Style="{StaticResource M}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="No scheduled jobs yet."/></Grid></DockPanel></Border>
+      </Grid>
+
       <!-- Footer -->
       <StackPanel Grid.Row="1" Margin="0,12,0,0">
         <DockPanel x:Name="CmdRow" Margin="0,0,0,12"><Button x:Name="CopyCmd" DockPanel.Dock="Right" Tag="&#xE8C8;" Content="Copy command" Margin="8,0,0,0"/><TextBox x:Name="CmdText" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" FontSize="12" Tag="" ToolTip="This command does the same, for example in a script"/></DockPanel>
@@ -282,7 +330,7 @@
     <Border x:Name="Overlay" Grid.Row="1" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle" Background="#8C000000" Visibility="Collapsed">
       <Border Style="{StaticResource Box}" CornerRadius="16" MaxWidth="560" MinWidth="380" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="28,24"><Border.Effect><DropShadowEffect BlurRadius="36" ShadowDepth="8" Opacity="0.4"/></Border.Effect>
         <StackPanel><TextBlock x:Name="DlgTitle" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="DlgText" TextWrapping="Wrap" Margin="0,12,0,24" LineHeight="20"/>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="DlgCancel" Content="Stop" IsCancel="True" Margin="0,0,8,0" Padding="18,10"/><Button x:Name="DlgOk" Content="OK" Style="{StaticResource Primary}"/></StackPanel></StackPanel>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="DlgCancel" Content="Stop" IsCancel="True" Margin="0,0,8,0" Padding="18,10"/><Button x:Name="DlgOk" Content="OK" Style="{StaticResource Primary}"/><Button x:Name="DlgHold" Tag="&#xE74D;" Content="Hold to delete" ToolTip="Hold down the mouse button, Space or Enter until the button is filled" Style="{StaticResource HoldBtn}" Visibility="Collapsed"/></StackPanel></StackPanel>
       </Border>
     </Border>
   </Grid>

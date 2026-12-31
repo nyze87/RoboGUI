@@ -42,6 +42,8 @@ namespace RoboGui
         public bool LogEnabled = false;
         public bool LogAppend = true;
         public string LogFile = "";
+        public bool Brake = true;            // deletion brake
+        public int BrakePercent = 25;
 
         static readonly XmlSerializer Ser = new XmlSerializer(typeof(Job));
         public void Save(string file)
@@ -112,6 +114,7 @@ namespace RoboGui
         {
             if (!new[] { "", "Z", "B", "ZB" }.Contains(j.Access ?? "")) return L.F("The job contains an invalid access mode: {0}", j.Access);
             if (!Regex.IsMatch(j.CopyFlags ?? "", @"\A[DATSOUX]+\z")) return L.F("The job contains invalid permissions: {0}", j.CopyFlags);
+            if (j.BrakePercent < 1 || j.BrakePercent > 99) return L.F("The deletion brake must be between 1 and 99 percent: {0}", j.BrakePercent);
             return null;
         }
 
@@ -246,6 +249,8 @@ namespace RoboGui
     public class Totals
     {
         public long Copied, CopiedBytes, Skipped, SkippedBytes, Extra, ExtraBytes, ExtraDirs, NewDirs, Dirs, Failed, Mismatch;
+        /// <summary>Files from the source that already exist in the target.</summary>
+        public long Present;
         public Totals Clone() { return (Totals)MemberwiseClone(); }
     }
 
@@ -429,6 +434,7 @@ namespace RoboGui
             var copied = curCopy;
             // "Changed" covers two cases, one of which is not copied. Without a percentage, nothing was transferred.
             if (copied && !list && !mt && CurSize > 0 && !sawPct) copied = false;
+            if (curId >= 4105 && curId <= 4110 || curId >= 4205 && curId <= 4210 || curId >= 4605 && curId <= 4610) T.Present++;
             if (copied) { T.Copied++; T.CopiedBytes += CurSize; } else { T.Skipped++; T.SkippedBytes += CurSize; }
             OnEntry(New(copied ? Kind.Copied : Kind.Skipped, L.T(copied ? (list ? "Would be copied" : "Copied") : "Skipped"), Reason(curId), CurSize, CurPath));
             Entry err;

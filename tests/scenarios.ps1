@@ -13,7 +13,7 @@ function New-Src($n) {
 function Go($n, $s, $d, $x, $a) {
   "`n######## $n"
   $j = "$w\$n.rcjob"; [IO.File]::WriteAllText($j, "<?xml version=""1.0""?><Job><Source>$s</Source><Target>$d</Target>$x</Job>", [Text.Encoding]::UTF8)
-  $sw = [Diagnostics.Stopwatch]::StartNew(); & $exe $j "$w\$n-" @a "--lang=$Lang"; Get-Content "$w\$n-out.txt" -Encoding UTF8; "END $n, Code $LASTEXITCODE, $([math]::Round($sw.Elapsed.TotalSeconds,1)) s" }
+  $sw = [Diagnostics.Stopwatch]::StartNew(); & $exe $j "$w\$n-" @a "--lang=$Lang" "--data=$w\data"; Get-Content "$w\$n-out.txt" -Encoding UTF8; "END $n, Code $LASTEXITCODE, $([math]::Round($sw.Elapsed.TotalSeconds,1)) s" }
 function Want($n) { -not $Only -or $Only -contains $n }
 function Show-Target($d) { 'IN TARGET: ' + ((Get-ChildItem $d -Recurse | ForEach-Object { $_.FullName.Substring($d.Length) }) -join '  ') }
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -38,6 +38,30 @@ if (Want 'injection') { # every prompt is declined, so nothing may ever be delet
     $o = Go "injection$k" $s $d $c @('no'); $lost = @('solo.txt', 'old\gone.txt' | Where-Object { -not (Test-Path "$d\$_") }).Count + (-not (Test-Path "$s\older.txt"))
     "$(if ($lost) { 'FAILED' } else { 'ok    ' }) $c  ->  $(@($o | Where-Object { $_ -match '^(DIALOG|State:)' })[0])" }
   "log written to a script: $(Test-Path "$w\report.cmd")" }
+if (Want 'unattended') { # scheduled runs: no window, no questions. Expected exit code and whether the target's extra files may be deleted
+  $data = "$w\unattended-data"; New-Item -ItemType Directory -Force "$data\schedules", "$data\history" | Out-Null; $k = 0
+  function Auto($name, $code, $deleted, $x, $prepare) {
+    $script:k++; $s, $d = New-Src "unattended$k"; if ($prepare) { & $prepare $s $d }; $id = [guid]::NewGuid().ToString('N')
+    [IO.File]::WriteAllText("$data\schedules\$id.xml", "<?xml version=""1.0""?><Schedule><Id>$id</Id><Name>$name</Name><Time>20:00</Time><Days>127</Days><Job><Source>$s</Source><Target>$d</Target>$x</Job></Schedule>", [Text.Encoding]::UTF8)
+    & $exe "--run=$id" "--lang=$Lang" "--data=$data"; $c = $LASTEXITCODE; $gone = -not (Test-Path "$d\solo.txt")
+    $h = [xml](Get-Content (Get-ChildItem "$data\history\*.xml" | Sort-Object Name | Select-Object -Last 1) -Encoding UTF8)
+    "$(if ($c -eq $code -and $gone -eq $deleted -and $h.HistoryEntry.ScheduleId -eq $id) { 'ok    ' } else { 'FAILED' }) ${name}: code $c, deleted $gone, $($h.HistoryEntry.Result): $($h.HistoryEntry.Detail)" }
+  $m = '<Mode>Mirror</Mode>' + $r
+  Auto 'copy' 0 $false $r
+  Auto 'brake, 40% over 25%' 3 $false $m
+  Auto 'exactly at the limit' 0 $true "$m<BrakePercent>40</BrakePercent>"
+  Auto 'just over the limit' 3 $false "$m<BrakePercent>39</BrakePercent>"
+  Auto 'brake off' 0 $true "$m<Brake>false</Brake>"
+  Auto 'one file at a time' 3 $false "$m<Threads>1</Threads>"
+  Auto 'PURGE as extra switch' 3 $false "$r<Extra>/PURGE</Extra>"
+  Auto 'empty source, brake off' 3 $false "$m<Brake>false</Brake>" { Get-ChildItem $args[0] | Remove-Item -Recurse -Force }
+  Auto 'source missing' 2 $false $m { Remove-Item $args[0] -Recurse -Force }
+  Auto 'large extra folder' 3 $false "$m<BrakePercent>50</BrakePercent>" { param($s, $d) foreach ($i in 1..20) { "x" | Out-File "$d\old\$i.txt" } }
+  Auto 'invalid limit' 2 $false "$m<BrakePercent>500</BrakePercent>"
+  $script:lock = $null; Auto 'locked file' 1 $false $r { $script:lock = [IO.File]::Open("$($args[0])\same.txt", 'Open', 'ReadWrite', 'None'); (Get-Item "$($args[1])\same.txt").LastWriteTime = '2020-01-01' }; $script:lock.Close()
+  & $exe '--run=..\..\evil' "--data=$data"; "$(if ($LASTEXITCODE -eq 2) { 'ok    ' } else { 'FAILED' }) unknown schedule: code $LASTEXITCODE"
+  'broken' | Out-File "$data\history\99999999-damaged.xml"
+  & $exe - "$w\hist-" 'page=history' "--lang=$Lang" "--data=$data"; Get-Content "$w\hist-out.txt" -Encoding UTF8 }
 if (Want 'permissions') { $s, $d = New-Src 'permissions'; Go 'permissions' $s $d '<CopyFlags>DATSOU</CopyFlags><Access>ZB</Access>' @() }
 if (Want 'drive') { $s, $d = New-Src 'drive'; subst.exe X: $d; try { Go 'drive' $s 'X:\' '' @() } finally { subst.exe X: /D }; Show-Target $d }
 $g = "$WorkDir\big"

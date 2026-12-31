@@ -1,5 +1,6 @@
 // Test build only (build.ps1 -Test). Runs a job unattended, takes screenshots and prints the final state.
-// Usage: RoboGUI.Test.exe <job.rcjob> <image prefix> [list] [yes|no] [stop=<s>] [pause=<s>] [light] [setup]
+// Usage: RoboGUI.Test.exe <job.rcjob> <image prefix> [list] [yes|no] [stop=<s>] [pause=<s>] [light] [setup] [bottom] [small]
+//        [page=history|schedule] [create=<name>] [click=<button>] [delete]
 using System;
 using System.IO;
 using System.Linq;
@@ -32,7 +33,9 @@ namespace RoboGui
         static async Task Go(string[] a)
         {
             await Task.Delay(400);
-            if (a.Contains("setup")) { Shot(); return; }
+            if (a.Contains("small")) { ui.W.Width = ui.W.MinWidth; ui.W.Height = ui.W.MinHeight; }
+            if (a.Contains("setup")) { if (a.Contains("bottom")) ((ScrollViewer)ui.W.FindName("SetupPage")).ScrollToEnd(); await Task.Delay(200); if (ui.DialogOpen) { Out("DIALOG " + Text("DlgTitle") + " | " + Text("DlgText").Replace("\n", " ")); ui.CloseDlg(false); await Task.Delay(100); } Shot(); return; }
+            if (Arg(a, "page") != null) { await Pages(a); return; }
             var t = ui.Begin(a.Contains("list"));
             string stop = Arg(a, "stop"), pause = Arg(a, "pause"); var sw = System.Diagnostics.Stopwatch.StartNew(); double next = 1.5; bool paused = false, stopped = false;
             while (!t.IsCompleted)
@@ -48,6 +51,27 @@ namespace RoboGui
             var err = ((RadioButton)ui.W.FindName("FError")); err.IsChecked = true;
             foreach (Entry x in ((ListView)ui.W.FindName("List")).ItemsSource ?? new Entry[0]) Out("ERR " + x.Status + " | " + x.Path + " | " + x.Reason);
             foreach (var f in new[] { "FCopied", "FSkipped", "FExtra", "FFolder" }) { ((RadioButton)ui.W.FindName(f)).IsChecked = true; foreach (Entry x in (((ListView)ui.W.FindName("List")).ItemsSource ?? new Entry[0]).Cast<Entry>().Take(8)) Out(f + " " + x.Status + " | " + x.Path + " | " + x.SizeText + " | " + x.Reason); }
+        }
+
+        static async Task Settle(bool yes)
+        {
+            for (int i = 0; i < 30; i++) { await Task.Delay(100); if (ui.DialogOpen) { Out("DIALOG " + Text("DlgTitle") + " | " + Text("DlgText").Replace("\n", " ")); Shot(); ui.CloseDlg(yes); } }
+        }
+
+        static async Task Pages(string[] a)
+        {
+            bool sched = Arg(a, "page") == "schedule"; var list = (ListView)ui.W.FindName(sched ? "SchedList" : "HistList");
+            await Settle(false); Out("TAB " + ((RadioButton)ui.W.FindName("TabHistory")).Content);
+            ((RadioButton)ui.W.FindName(sched ? "TabSchedule" : "TabHistory")).IsChecked = true; await Settle(false);
+            if (Arg(a, "create") != null) { ((TextBox)ui.W.FindName("SchedName")).Text = Arg(a, "create"); if (Arg(a, "time") != null) ((TextBox)ui.W.FindName("SchedTime")).Text = Arg(a, "time"); Click("SchedCreate"); await Settle(!a.Contains("no")); }
+            if (list.Items.Count > 0) { list.SelectedIndex = 0; await Task.Delay(200); }
+            if (Arg(a, "click") != null) { Click(Arg(a, "click")); await Settle(!a.Contains("no")); }
+            Shot();
+            foreach (var x in list.Items)
+            {
+                var s = x as Schedule; var h = x as HistoryEntry;
+                Out(s != null ? "SCHED " + string.Join(" | ", s.Id, s.Name, s.When, s.Route, s.NextText, s.LastText) : "HIST " + string.Join(" | ", h.Result, h.ResultText, h.ModeText, h.CopiedText, h.DeletedText, h.ErrorText, h.Origin, h.Detail));
+            }
         }
 
         static void Out(string s) { File.AppendAllText(prefix + "out.txt", s + "\r\n"); }
